@@ -2,7 +2,7 @@
 
 Interface para testes subjetivos de áudio na qual **o computador toca o áudio** e **um tablet (ou celular) controla o teste** pela rede local.
 
-É baseada no [web-audio-subjective-tests](../web-audio-subjective-tests) e lê o mesmo `subjective_test_config.json`. Há uma diferença importante: o navegador do tablet não recebe nem toca os áudios. Ele só manda comandos (tocar, pausar, mudar a posição) para um servidor que roda no computador, e o som sai pela placa de som do PC.
+É baseada no [web-audio-subjective-tests](https://github.com/pedrohlopes/web-audio-subjective-tests) e lê o mesmo `subjective_test_config.json`. Há uma diferença importante: o navegador do tablet não recebe nem toca os áudios. Ele só manda comandos (tocar, pausar, mudar a posição) para um servidor que roda no computador, e o som sai pela placa de som do PC.
 
 Além do formato original, a interface oferece:
 - escala **`direction`** (azimute + elevação) para testes de localização;
