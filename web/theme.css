@@ -1,0 +1,23 @@
+/*
+  Visual customization (same variables as web-audio-subjective-tests).
+  To customize without rebuilding, put an edited copy of this file next to
+  RemoteAudioTest.exe: it takes precedence over the built-in one.
+*/
+:root {
+  --font-family: 'Roboto', 'Helvetica', 'Arial', sans-serif;
+
+  --font-size-title: 1.25rem;    /* home title, question name */
+  --font-size-body: 1rem;        /* descriptions, messages */
+  --font-size-prompt: 1rem;      /* prompt shown above each audio */
+  --font-size-label: 0.95rem;    /* scale labels: slider marks and borders, options, dropdown */
+  --font-size-button: 1rem;
+
+  --font-weight-title: 700;
+  --font-weight-prompt: 500;
+
+  --color-text: #616161;     /* titles, descriptions, prompts */
+  --color-label: #616161;    /* scale labels: slider marks and borders, options */
+  --color-accent: #2196f3;   /* buttons, active player, answers */
+  --color-background: #f5f5f5;
+  --color-card: #ffffff;
+}

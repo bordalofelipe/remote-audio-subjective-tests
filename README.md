@@ -1,0 +1,201 @@
+# Remote Audio Subjective Tests
+
+Interface para testes subjetivos de áudio na qual **o computador toca o áudio** e **um tablet (ou celular) controla o teste** pela rede local.
+
+É baseada no [web-audio-subjective-tests](../web-audio-subjective-tests) e lê o mesmo `subjective_test_config.json`. Há uma diferença importante: o navegador do tablet não recebe nem toca os áudios. Ele só manda comandos (tocar, pausar, mudar a posição) para um servidor que roda no computador, e o som sai pela placa de som do PC.
+
+Além do formato original, a interface oferece:
+- escala **`direction`** (azimute + elevação) para testes de localização;
+- ordem aleatória e repetições;
+- ID do participante e resultados salvos no computador;
+- escolha do dispositivo de áudio.
+
+---
+
+## Uso rápido (versão empacotada, sem Python)
+
+1. Descompacte `RemoteAudioTest.zip`.
+2. Edite `subjective_test_config.json` e coloque seus áudios em `test_signals/` (ou em outra pasta referenciada pela config).
+3. Dê dois cliques em `RemoteAudioTest.exe`. A janela mostra os endereços do teste:
+   ```
+    Abra o teste no navegador:
+
+      Local:  http://localhost:8000
+      Rede:   http://192.168.0.15:8000
+   ```
+   - **Rede:** abra esse endereço no tablet ou em outro dispositivo na mesma rede.
+   - **Local:** abra esse endereço no navegador deste computador.
+
+   Nos dois casos **o áudio sai pelo computador**: o navegador só controla o teste.
+4. Na primeira execução o **Firewall do Windows** pede permissão. Marque **Redes privadas** e permita. Se o tablet não conectar, confirme que a rede Wi-Fi do PC está como *Privada* (Configurações → Rede → propriedades da rede).
+
+Os resultados ficam em `results/`, ao lado do `.exe`. Para encerrar, use Ctrl+C ou feche a janela.
+
+**Uma config por vez.** O programa usa o arquivo `.json` de configuração que estiver na pasta dele, seja qual for o nome. Se houver mais de um, ele avisa quais encontrou: deixe na pasta só a config do teste atual.
+
+**Opções.** As opções de execução ficam na própria config (seções `server` e `audio`, ver abaixo), então o duplo clique basta. A linha de comando continua disponível e tem prioridade sobre a config:
+
+```
+RemoteAudioTest.exe --list-devices                 lista as saídas de áudio
+RemoteAudioTest.exe --config outra_pasta\teste.json
+RemoteAudioTest.exe --device "Focusrite"           escolhe a saída (índice ou parte do nome)
+RemoteAudioTest.exe --device 8 --host-api WASAPI   escolhe também a API de áudio
+RemoteAudioTest.exe --port 8080
+RemoteAudioTest.exe --results D:\resultados
+```
+
+**Uma cópia por vez.** Se o programa já estiver aberto, uma segunda cópia avisa que a porta está em uso, em vez de dividir as conexões com a primeira.
+
+---
+
+## Configuração
+
+Todos os campos do projeto original continuam valendo:
+
+| Campo | Significado |
+|---|---|
+| `homeInfo` | `title`, `message`, `buttonText` |
+| `questions[]` | `name`, `description`, `id` |
+| estímulos | `references`, `testSignals`, `anchors` |
+| `prompts` | textos por estímulo: `"0"`, `"reference0"`, `"anchor0"`… |
+| `scale` | `discrete`, `dropdown`, `continuous` |
+| flags | `shuffleTestSignals`, `referenceEvaluated`, `anchorEvaluated`, `submitButtonText` |
+
+As chaves no singular `anchor`/`reference`, que o original ignorava, também são aceitas.
+
+Os caminhos dos áudios são relativos à pasta do arquivo de config. Formatos aceitos: WAV, FLAC, OGG, MP3, AIFF, W64 e RF64. Um estímulo que não é caminho de áudio aparece como texto, como no original.
+
+### Campos novos (todos opcionais)
+
+```jsonc
+{
+  "server": {
+    "port": 8000,               // porta HTTP
+    "results": null             // pasta dos resultados (relativa à config); null = results/ ao lado do programa
+  },
+  "audio": {
+    "device": "Focusrite",      // índice ou parte do nome; null = saída padrão
+    "hostApi": "WASAPI",        // MME, DirectSound, WASAPI, WDM-KS, ASIO
+    "channels": 2,              // canais de saída (2 = par de caixas)
+    "channelMap": [1, 2],       // saídas físicas da interface (ex.: [3, 4])
+    "exclusive": false,         // WASAPI exclusivo
+    "rampMs": 5                 // rampa só ao interromper/retomar (0 = nenhuma); ver "Reprodução de áudio"
+  },
+  "homeInfo": { "askParticipantId": true, "participantIdLabel": "ID do participante" },
+  "finishInfo": { "title": "Obrigado!", "message": "Teste concluído." },
+  "randomization": {
+    "shuffleQuestions": true,   // embaralha a ordem das páginas
+    "repetitions": 2,           // cada questão é repetida N vezes
+    "seed": null                // null = sorteada (e salva nos resultados)
+  },
+  "uiText": { "play": "Tocar", "progress": "Questão {current} de {total}" },   // textos da interface
+  "questions": [{
+    "testSignals": [
+      "test_signals/a.wav",                                              // formato original
+      { "file": "test_signals/az30_el0.wav", "azimuth": 30, "elevation": 0 }  // com posição-alvo
+    ],
+    "splitTestSignals": true,     // cada sinal de teste vira uma página própria
+    "mustPlayBeforeAnswer": true, // a escala só libera depois de tocar o estímulo
+    "maxPlays": 3,                // limite de reproduções desde o início (retomar após pausa não conta)
+    "repetitions": 3              // sobrescreve randomization.repetitions nesta questão
+  }]
+}
+```
+
+Um estímulo em objeto aceita `file` (ou `text`), `azimuth`, `elevation`, `label` e `prompt`.
+
+### Escala `direction` (localização)
+
+```jsonc
+"scale": {
+  "type": "direction",
+  "azimuth":   { "range": [-180, 180], "step": 5, "positions": null },
+  "elevation": { "range": [-30, 90],   "step": 5, "positions": [-30, 0, 30, 60, 90] },
+  "convention": "ccw",
+  "showLoudspeakers": [{ "azimuth": 30, "elevation": 0 }, { "azimuth": -30, "elevation": 0 }],
+  "pairs": null,
+  "labels": { "front": "Frente", "back": "Trás", "left": "Esq.", "right": "Dir.", "up": "Cima", "down": "Baixo" }
+}
+```
+
+- **Duas vistas.** O participante toca (ou arrasta) num círculo com a cabeça vista de cima para dar o azimute, e num arco com a cabeça vista de lado para dar a elevação. A resposta só vale com as duas marcadas.
+- **`convention`.** Com `"ccw"` (padrão, SOFA/AES69), 0° é a frente, +90° a esquerda e 180° trás. Com `"cw"`, +90° é a direita.
+- **`range`.** Para só o semicírculo frontal, use `"range": [-90, 90]`. Para responder sem elevação, use `"elevation": false`.
+- **`step` e `positions`.** Com `positions: null` o ângulo é livre e arredondado ao `step`. Com uma lista, a resposta encaixa na posição mais próxima.
+- **`pairs`.** Lista de `{azimuth, elevation}` permitidos. A resposta encaixa no par mais próximo; serve para grades que não combinam todos os azimutes com todas as elevações.
+- **`showLoudspeakers`.** Desenha as caixas como referência visual. É opcional: omita se isso puder enviesar as respostas.
+
+`examples/spatial_test_config.json` é um teste completo de exemplo. Para rodá-lo: `RemoteAudioTest.exe --config examples\spatial_test_config.json` (os caminhos dos áudios são relativos à pasta da config, por isso ela fica em `examples/`). Os sinais dele são **apenas ruído com pan estéreo** (não são auralizações) e podem ser gerados de novo com `python examples/make_example_signals.py`.
+
+---
+
+## Resultados
+
+Para cada sessão são criados três arquivos em `results/`, gravados a cada resposta para não perder nada se algo travar:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `<ID>_<data-hora>.csv` | Formato do original (`QuestionId;QuestionAnswers;AnchorAnswers;ReferenceAnswers`), mais `ParticipantId;Timestamp;TrialIndex;QuestionName;Repetition;DisplayOrder`. Respostas de direção aparecem como `az/el`. |
+| `<ID>_<data-hora>_trials.csv` | **Uma linha por estímulo respondido**, pronta para análise: rótulo e valor, `RespAzimuth`, `RespElevation`, alvo, `AzimuthError` (entre ±180°), `ElevationError`, `GreatCircleError`, `FrontBackConfusion`, número de reproduções e tempo na página. |
+| `<ID>_<data-hora>.json` | Registro completo: config usada, semente, ordem das páginas e todas as respostas. |
+
+Os CSVs usam `;` como separador e UTF-8 com BOM, para abrir direto no Excel.
+
+`FrontBackConfusion` é `True` quando a resposta está mais perto do alvo espelhado frente↔trás (`180° − az`) do que do próprio alvo. Alvos no plano lateral (±90°) nunca contam.
+
+---
+
+## Reprodução de áudio
+
+- **Sem reamostragem.** O stream é aberto na taxa de amostragem de cada arquivo, e as amostras vão intactas ao driver.
+- **Do início ao fim, o arquivo sai idêntico (bit a bit).** Não há rampa nem ganho: o estímulo toca exatamente como foi gerado. Inclua no próprio arquivo os fades que o seu desenho experimental pedir.
+- **Rampa só em interrupções.** Uma rampa curta (`audio.rampMs`, padrão 5 ms) é aplicada apenas quando a reprodução é interrompida ou começa no meio do arquivo: pausar, trocar de estímulo, mudar a posição ou retomar após pausa. Nesses casos o corte geraria um clique. Com `"rampMs": 0` nem isso é feito, e o comportamento fica igual ao do player HTML do original (que corta seco).
+- **Players.** Cada estímulo tem seu player (tocar/pausar, posição e tempo). Tocar um estímulo pausa o anterior, e cada um lembra onde parou.
+- **Canais.** Arquivos mono vão para todos os canais de saída. Arquivos com mais canais que a saída geram erro ao iniciar.
+- **Escolha da API.** O MME e o DirectSound (padrão do Windows) passam pelo mixer do Windows, que converte a taxa se preciso. O WASAPI compartilhado exige a mesma taxa do mixer. Para o áudio chegar intacto ao hardware, use WASAPI exclusivo (`"exclusive": true`) ou WDM-KS. Se a taxa de algum arquivo não for aceita, o programa avisa ao iniciar.
+
+---
+
+## Tablets antigos (Nexus 7 com LineageOS 14.1 e similares)
+
+A interface foi escrita para rodar em navegadores antigos: JavaScript ES2015 sem módulos, CSS sem recursos recentes e toque funcionando mesmo sem Pointer Events. O alvo é o WebView do Android 7 (Chromium ≥ 51). A tela foi dimensionada para ~600×960 px, o tamanho do Nexus 7 em retrato: player, as duas vistas da escala de direção e o botão cabem sem rolar.
+
+- **Navegador.** Use o navegador que vem no LineageOS (Jelly, baseado no WebView do sistema). Não é preciso instalar nada.
+- **Erros aparecem no computador.** O tablet não tem ferramentas de desenvolvedor, então erros de JavaScript são enviados ao console do servidor como `[tablet] ERRO: ...`, junto com o navegador. O navegador de cada sessão também é registrado no JSON de resultados.
+- **Retrato.** Trave a rotação em retrato.
+- **Tela sempre ligada.** Em *Opções do desenvolvedor → Permanecer ativo*, a tela não apaga enquanto carrega.
+- **Prender o participante no navegador.** *Configurações → Segurança → Fixação de tela* (screen pinning) impede o participante de sair dele.
+- **Ícone na tela inicial.** No menu do navegador, *Adicionar à tela inicial*.
+- **Endereço fixo.** Reserve um IP fixo para o computador no roteador (reserva DHCP), assim o endereço do teste não muda.
+
+---
+
+## Desenvolvimento
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python main.py
+```
+
+A interface fica em `web/` e é feita em HTML/JS puro (ES2015, scripts clássicos, sem build): basta recarregar a página. Mantenha esse nível de JavaScript/CSS para não quebrar os tablets antigos. O servidor usa só a biblioteca padrão do Python, mais `sounddevice`, `soundfile` e `numpy`.
+
+| Arquivo | Função |
+|---|---|
+| `main.py` | linha de comando e inicialização |
+| `app/config.py` | leitura e validação da config |
+| `app/trials.py` | ordem das páginas, embaralhamento e repetições |
+| `app/audio_engine.py` | reprodução |
+| `app/results.py` | CSV/JSON e cálculo dos erros angulares |
+| `app/http_api.py` | servidor HTTP e API |
+| `web/scales/*.js` | escalas (`discrete`, `dropdown`, `continuous`, `direction`) |
+
+### Empacotar para quem não tem Python
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+O script gera `dist\RemoteAudioTest\` (com o `.exe`, a config, os exemplos e os sinais) e `dist\RemoteAudioTest.zip`.
+
+Para personalizar o visual sem recompilar, edite o `theme.css` ao lado do `.exe`. Ele usa as mesmas variáveis do projeto original.

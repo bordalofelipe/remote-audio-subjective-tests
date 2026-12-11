@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#2196f3">
+  <title>Teste subjetivo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // ES5 on purpose: runs before the other scripts, so it also reports their syntax
+    // errors on old browsers to the server console (tablets have no developer tools).
+    (function () {
+      var sent = 0;
+      function report(message, where) {
+        if (sent++ > 20) return;
+        try {
+          var xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/log', true);
+          xhr.setRequestHeader('Content-Type', 'application/json');
+          xhr.send(JSON.stringify({ message: String(message), where: where || '', userAgent: navigator.userAgent }));
+        } catch (e) {}
+      }
+      window.RAT = { reportError: report };
+      window.addEventListener('error', function (e) {
+        report(e.message, (e.filename || '') + ':' + (e.lineno || '') + ':' + (e.colno || ''));
+      });
+      window.addEventListener('load', function () {
+        if (!window.RAT.started) {
+          document.getElementById('app').innerHTML =
+            '<div class="ui-card">Este navegador não conseguiu carregar a interface. ' +
+            'O erro foi enviado para o console do computador.<br><small>' + navigator.userAgent + '</small></div>';
+          report('interface não iniciou', 'load');
+        }
+      });
+    })();
+  </script>
+</head>
+<body>
+  <div id="banner" class="banner" hidden>Sem conexão com o computador. Tentando novamente...</div>
+  <main id="app" class="App"></main>
+  <div id="toast" class="toast" hidden></div>
+  <script src="dom.js"></script>
+  <script src="api.js"></script>
+  <script src="player.js"></script>
+  <script src="scales/discrete.js"></script>
+  <script src="scales/dropdown.js"></script>
+  <script src="scales/continuous.js"></script>
+  <script src="scales/direction.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
