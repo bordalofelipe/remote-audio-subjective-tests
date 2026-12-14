@@ -120,10 +120,11 @@ Em testes de localização, ponha a posição no nome do arquivo (ex.: `az30_el0
 ```
 
 - **Duas vistas.** O participante toca (ou arrasta) num círculo com a cabeça vista de cima para dar o azimute, e num arco com a cabeça vista de lado para dar a elevação. A resposta só vale com as duas marcadas.
+- **Uma vista só.** Para avaliar apenas o azimute (ex.: lateralização com VBAP entre duas caixas), use `"elevation": false`. Para avaliar apenas a elevação, use `"azimuth": false`. A coluna desligada fica vazia no CSV. A vista de elevação só cobre a frente (de −90° a 90°): se os sons puderem parecer vir de trás, mantenha o azimute.
 - **`convention`.** Com `"ccw"` (padrão, SOFA/AES69), 0° é a frente, +90° a esquerda e 180° trás. Com `"cw"`, +90° é a direita.
-- **`range`.** Para só o semicírculo frontal, use `"range": [-90, 90]`. Para responder sem elevação, use `"elevation": false`.
+- **`range`.** Para só o semicírculo frontal, use `"range": [-90, 90]`.
 - **`step` e `positions`.** Com `positions: null` o ângulo é livre e arredondado ao `step`. Com uma lista, a resposta encaixa na posição mais próxima.
-- **`pairs`.** Lista de `{azimuth, elevation}` permitidos. A resposta encaixa no par mais próximo; serve para grades que não combinam todos os azimutes com todas as elevações.
+- **`pairs`.** Lista de `{azimuth, elevation}` permitidos. A resposta encaixa no par mais próximo; serve para grades que não combinam todos os azimutes com todas as elevações. Não pode ser usado com `"azimuth": false`; nesse caso, use `elevation.positions`.
 - **`showLoudspeakers`.** Desenha as caixas como referência visual. É opcional: omita se isso puder enviesar as respostas.
 
 `examples/spatial_test_config.json` é um teste completo de exemplo. Para rodá-lo: `RemoteAudioTest.exe --config examples\spatial_test_config.json` (os caminhos dos áudios são relativos à pasta da config, por isso ela fica em `examples/`). Os sinais dele são **apenas ruído com pan estéreo** (não são auralizações) e podem ser gerados de novo com `python examples/make_example_signals.py`.

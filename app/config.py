@@ -100,12 +100,18 @@ def _normalize_axis(axis, default_range, where, full_circle_ok):
 
 def _normalize_direction_scale(scale, where):
     out = {"type": "direction"}
-    out["azimuth"] = _normalize_axis(scale.get("azimuth"), [-180, 180], f"{where}.azimuth", True)
+    azimuth = scale.get("azimuth", {})
+    out["azimuth"] = (
+        None if azimuth is False or azimuth is None
+        else _normalize_axis(azimuth, [-180, 180], f"{where}.azimuth", True)
+    )
     elevation = scale.get("elevation", {})
     out["elevation"] = (
         None if elevation is False or elevation is None
         else _normalize_axis(elevation, [-90, 90], f"{where}.elevation", False)
     )
+    if out["azimuth"] is None and out["elevation"] is None:
+        raise ConfigError(f"{where}: azimuth e elevation não podem estar desligados ao mesmo tempo")
     convention = scale.get("convention", "ccw")
     if convention not in ("ccw", "cw"):
         raise ConfigError(f"{where}.convention: use \"ccw\" (positivo à esquerda) ou \"cw\" (positivo à direita)")
@@ -121,6 +127,8 @@ def _normalize_direction_scale(scale, where):
     out["showLoudspeakers"] = speakers
     pairs = scale.get("pairs")
     if pairs is not None:
+        if out["azimuth"] is None:
+            raise ConfigError(f"{where}.pairs precisa do azimute; para só elevação, use elevation.positions")
         if not isinstance(pairs, list) or not pairs:
             raise ConfigError(f"{where}.pairs: esperada uma lista de {{azimuth, elevation}}")
         pairs = [{

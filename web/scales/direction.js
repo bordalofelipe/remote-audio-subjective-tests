@@ -249,15 +249,23 @@
 
   RAT.scales = RAT.scales || {};
   RAT.scales.direction = function (scale, opts) {
+    var hasAzimuth = !!scale.azimuth;
     var hasElevation = !!scale.elevation;
     var enabled = true;
     var az = null;
     var el = null;
     var touchedAz = false;
     var touchedEl = false;
-    var readout = h('div', { class: 'dir-readout' }, hasElevation ? 'Az — · El —' : 'Az —');
-    var azView;
+    var readout = h('div', { class: 'dir-readout' });
+    var azView = null;
     var elView = null;
+
+    function updateReadout() {
+      var parts = [];
+      if (hasAzimuth) parts.push('Az ' + (touchedAz ? fmt(az) : '—'));
+      if (hasElevation) parts.push('El ' + (touchedEl ? fmt(el) : '—'));
+      readout.textContent = parts.join(' · ');
+    }
 
     function apply() {
       if (scale.pairs) {
@@ -271,21 +279,21 @@
         el = hasElevation ? best.elevation : null;
       }
       var anyTouched = touchedAz || touchedEl;
-      azView.show(touchedAz || (scale.pairs && anyTouched) ? az : null);
+      if (azView) azView.show(touchedAz || (scale.pairs && anyTouched) ? az : null);
       if (elView) elView.show(touchedEl || (scale.pairs && anyTouched) ? el : null);
-      var text = 'Az ' + (touchedAz ? fmt(az) : '—');
-      if (hasElevation) text += ' · El ' + (touchedEl ? fmt(el) : '—');
-      readout.textContent = text;
+      updateReadout();
       opts.onChange();
     }
 
     function isEnabled() { return enabled; }
 
-    azView = azimuthView(scale, function (a) {
-      az = snapAz(a, scale.azimuth);
-      touchedAz = true;
-      apply();
-    }, isEnabled);
+    if (hasAzimuth) {
+      azView = azimuthView(scale, function (a) {
+        az = snapAz(a, scale.azimuth);
+        touchedAz = true;
+        apply();
+      }, isEnabled);
+    }
 
     if (hasElevation) {
       elView = elevationView(scale, function (e) {
@@ -297,15 +305,16 @@
 
     var root = h('div', { class: 'scale scale-direction' },
       h('div', { class: 'dir-views' },
-        h('div', { class: 'dir-fig' }, h('div', { class: 'dir-caption' }, opts.text.azimuthTitle), azView.svg),
+        azView ? h('div', { class: 'dir-fig' }, h('div', { class: 'dir-caption' }, opts.text.azimuthTitle), azView.svg) : null,
         elView ? h('div', { class: 'dir-fig' }, h('div', { class: 'dir-caption' }, opts.text.elevationTitle), elView.svg) : null),
       readout);
+    updateReadout();
 
     return {
       el: root,
       value: function () {
-        if (!touchedAz || (hasElevation && !touchedEl)) return null;
-        return { azimuth: az, elevation: hasElevation ? el : null };
+        if ((hasAzimuth && !touchedAz) || (hasElevation && !touchedEl)) return null;
+        return { azimuth: hasAzimuth ? az : null, elevation: hasElevation ? el : null };
       },
       setEnabled: function (on) {
         enabled = on;

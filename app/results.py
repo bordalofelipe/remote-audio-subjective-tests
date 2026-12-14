@@ -220,7 +220,12 @@ class Session:
                 raise ResultsError("Resposta duplicada para o mesmo estímulo")
             fields = {"score": r.get("value"), "label": r.get("label") or None,
                       "azimuth": r.get("azimuth"), "elevation": r.get("elevation")}
-            if fields["azimuth"] is None and fields["score"] is None and fields["label"] is None:
+            scale = q["scale"]
+            if scale["type"] == "direction":
+                empty = any(scale[axis] and fields[axis] is None for axis in ("azimuth", "elevation"))
+            else:
+                empty = fields["score"] is None and fields["label"] is None
+            if empty:
                 raise ResultsError(f"Resposta vazia para {name}")
             if (q["mustPlayBeforeAnswer"] and not shown[key]["plays"]
                     and find_stimulus(self.cfg, question_index, *key)["kind"] == "audio"):
