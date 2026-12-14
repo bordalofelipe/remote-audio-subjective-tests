@@ -12,9 +12,9 @@ SUMMARY_HEADER = ["QuestionId", "QuestionAnswers", "AnchorAnswers", "ReferenceAn
                   "DisplayOrder"]
 
 TRIALS_HEADER = ["ParticipantId", "Timestamp", "TrialIndex", "QuestionId", "QuestionName",
-                 "Repetition", "Role", "StimulusIndex", "DisplayPosition", "File", "Label",
+                 "Repetition", "Role", "StimulusIndex", "DisplayPosition", "File",
                  "ResponseLabel", "ResponseValue", "RespAzimuth", "RespElevation",
-                 "TargetAzimuth", "TargetElevation", "Plays", "ElapsedMs"]
+                 "Plays", "ElapsedMs"]
 
 
 # ------------------------------------------------------------------ session
@@ -127,15 +127,6 @@ class Session:
 
     # ------------------------------------------------------------- answers
 
-    def _trials_columns(self):
-        """Columns of this session's trials CSV, as in the file itself: a resumed session may
-        have been started by a version with other columns, and its rows must stay aligned."""
-        try:
-            with open(self.trials_path, newline="", encoding="utf-8-sig") as f:
-                return next(csv.reader(f, delimiter=";"), None) or TRIALS_HEADER
-        except FileNotFoundError:
-            return TRIALS_HEADER
-
     def record(self, trial_index, responses, elapsed_ms):
         if not isinstance(trial_index, int) or not 0 <= trial_index < len(self.trials):
             raise ResultsError("trialIndex inválido")
@@ -196,13 +187,10 @@ class Session:
                 "StimulusIndex": c["index"],
                 "DisplayPosition": display_pos.get(c["index"], "") if c["role"] == "test" else "",
                 "File": stim.get("file") or stim.get("text", ""),
-                "Label": stim.get("label", ""),
                 "ResponseLabel": c["label"] or "",
                 "ResponseValue": _fmt(c["value"]),
                 "RespAzimuth": _fmt(c["azimuth"]),
                 "RespElevation": _fmt(c["elevation"]),
-                "TargetAzimuth": _fmt(stim.get("targetAzimuth")),
-                "TargetElevation": _fmt(stim.get("targetElevation")),
                 "Plays": self.plays.get((trial_index, stim["key"]), 0),
                 "ElapsedMs": elapsed_ms,
             })
@@ -217,8 +205,7 @@ class Session:
                    trial["repetition"], ",".join(str(i) for i in trial["testSignalOrder"])]
 
         with open(self.trials_path, "a", newline="", encoding="utf-8-sig") as f:
-            csv.DictWriter(f, self._trials_columns(), delimiter=";", restval="",
-                           extrasaction="ignore").writerows(rows)
+            csv.DictWriter(f, TRIALS_HEADER, delimiter=";").writerows(rows)
         with open(self.summary_path, "a", newline="", encoding="utf-8-sig") as f:
             csv.writer(f, delimiter=";").writerow(summary)
 
@@ -232,9 +219,7 @@ class Session:
             "elapsedMs": elapsed_ms,
             "plays": self.plays_for(trial_index),
             "responses": [{k: v for k, v in c.items() if k != "stim"}
-                          | {"file": c["stim"].get("file"),
-                             "targetAzimuth": c["stim"].get("targetAzimuth"),
-                             "targetElevation": c["stim"].get("targetElevation")}
+                          | {"file": c["stim"].get("file")}
                           for c in clean],
         }
         self._write_json()

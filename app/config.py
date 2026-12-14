@@ -152,9 +152,7 @@ def _normalize_scale(scale, where):
     return out
 
 
-def _stimulus_prompt(prompts, role, index, entry):
-    if isinstance(entry, dict) and entry.get("prompt"):
-        return entry["prompt"]
+def _stimulus_prompt(prompts, role, index):
     singular = ROLE_SINGULAR[role]
     if role == "testSignals":
         keys = [str(index)]
@@ -171,24 +169,13 @@ def _normalize_stimulus(entry, role, index, prompts, base_dir, where):
         "role": ROLE_SINGULAR[role],
         "index": index,
         "key": f"{ROLE_SINGULAR[role]}{index}",
-        "prompt": _stimulus_prompt(prompts, role, index, entry),
+        "prompt": _stimulus_prompt(prompts, role, index),
     }
-    if isinstance(entry, dict):
-        file = entry.get("file")
-        text = entry.get("text")
-        for axis in ("azimuth", "elevation"):
-            if entry.get(axis) is not None:
-                stim["target" + axis.capitalize()] = _num(entry[axis], f"{where}.{axis}")
-        if entry.get("label"):
-            stim["label"] = str(entry["label"])
-    elif _is_audio_path(entry):
-        file, text = entry, None
-    elif isinstance(entry, str):
-        file, text = None, entry
-    else:
-        raise ConfigError(f"{where}: estímulo inválido {entry!r}")
+    if not isinstance(entry, str):
+        raise ConfigError(f"{where}: cada estímulo deve ser um texto (caminho do áudio), não {entry!r}")
 
-    if file:
+    if _is_audio_path(entry):
+        file = entry
         path = (base_dir / file).resolve()
         if not path.is_file():
             raise ConfigError(f"{where}: arquivo de áudio não encontrado: {file} (procurado em {path})")
@@ -205,7 +192,7 @@ def _normalize_stimulus(entry, role, index, prompts, base_dir, where):
             "_path": str(path),
         })
     else:
-        stim.update({"kind": "text", "text": text or ""})
+        stim.update({"kind": "text", "text": entry})
     return stim
 
 

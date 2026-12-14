@@ -92,10 +92,7 @@ Os caminhos dos áudios são relativos à pasta do arquivo de config. Formatos a
   },
   "uiText": { "play": "Tocar", "progress": "Questão {current} de {total}" },   // textos da interface
   "questions": [{
-    "testSignals": [
-      "test_signals/a.wav",                                              // formato original
-      { "file": "test_signals/az30_el0.wav", "azimuth": 30, "elevation": 0 }  // com posição-alvo
-    ],
+    "testSignals": ["test_signals/az30_el0.wav", "test_signals/az90_el0.wav"],   // igual ao original
     "splitTestSignals": true,     // cada sinal de teste vira uma página própria
     "mustPlayBeforeAnswer": true, // a escala só libera depois de tocar o estímulo
     "maxPlays": 3,                // limite de reproduções desde o início (retomar após pausa não conta)
@@ -104,7 +101,7 @@ Os caminhos dos áudios são relativos à pasta do arquivo de config. Formatos a
 }
 ```
 
-Um estímulo em objeto aceita `file` (ou `text`), `azimuth`, `elevation`, `label` e `prompt`.
+Em testes de localização, ponha a posição no nome do arquivo (ex.: `az30_el0.wav`): é o nome que identifica o sinal nos resultados.
 
 ### Escala `direction` (localização)
 
@@ -138,7 +135,7 @@ Para cada sessão são criados três arquivos em `results/`, gravados a cada res
 | Arquivo | Conteúdo |
 |---|---|
 | `<ID>_<data-hora>.csv` | Formato do original (`QuestionId;QuestionAnswers;AnchorAnswers;ReferenceAnswers`), mais `ParticipantId;Timestamp;TrialIndex;QuestionName;Repetition;DisplayOrder`. Respostas de direção aparecem como `az/el`. |
-| `<ID>_<data-hora>_trials.csv` | **Uma linha por estímulo respondido**, pronta para análise: rótulo e valor, posição respondida (`RespAzimuth`, `RespElevation`), posição-alvo copiada da config, se houver (`TargetAzimuth`, `TargetElevation`), número de reproduções e tempo na página. |
+| `<ID>_<data-hora>_trials.csv` | **Uma linha por estímulo respondido**, pronta para análise: arquivo tocado (`File`), rótulo e valor, posição respondida (`RespAzimuth`, `RespElevation`), número de reproduções e tempo na página. |
 | `<ID>_<data-hora>.json` | Registro completo: config usada, semente, ordem das páginas e todas as respostas. |
 
 Os CSVs usam `;` como separador e UTF-8 com BOM, para abrir direto no Excel.
