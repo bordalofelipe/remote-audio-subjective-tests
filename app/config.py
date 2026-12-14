@@ -11,6 +11,7 @@ from pathlib import Path
 import soundfile as sf
 
 AUDIO_EXTS = (".wav", ".flac", ".ogg", ".mp3", ".aif", ".aiff", ".w64", ".rf64")
+UNSUPPORTED_AUDIO_EXTS = (".aac", ".m4a", ".wma", ".opus")
 ROLES = ("references", "testSignals", "anchors")
 ROLE_SINGULAR = {"references": "reference", "testSignals": "test", "anchors": "anchor"}
 
@@ -173,6 +174,8 @@ def _normalize_stimulus(entry, role, index, prompts, base_dir, where):
     }
     if not isinstance(entry, str):
         raise ConfigError(f"{where}: cada estímulo deve ser um texto (caminho do áudio), não {entry!r}")
+    if entry.lower().endswith(UNSUPPORTED_AUDIO_EXTS):
+        raise ConfigError(f"{where}: formato de áudio não suportado: {entry}. Converta o arquivo para WAV ou FLAC.")
 
     if _is_audio_path(entry):
         file = entry

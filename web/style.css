@@ -219,18 +219,18 @@ input[type=range]:disabled::-webkit-slider-thumb { background: #9e9e9e; }
 .border-label { -webkit-flex: none; flex: none; padding-top: 0.6rem; font-size: var(--font-size-label); color: var(--color-label); }
 .border-label:first-child { margin-right: 0.75rem; }
 .border-label:last-child { margin-left: 0.75rem; }
-.slider-wrap { -webkit-flex: 1; flex: 1; position: relative; padding-bottom: 2rem; }
+.slider-wrap { -webkit-flex: 1; flex: 1; position: relative; }
+.slider-wrap.has-marks { padding-bottom: 2rem; }
 .marks { position: absolute; left: 12px; right: 12px; top: 30px; height: 2rem; }
-.mark { position: absolute; -webkit-transform: translateX(-50%); transform: translateX(-50%); text-align: center; }
-.mark i { display: block; width: 1px; height: 6px; margin: 0 auto; background: #9e9e9e; }
-.mark em { font-style: normal; font-size: var(--font-size-label); color: var(--color-label); white-space: nowrap; }
-.spread-labels {
-  display: -webkit-flex;
-  display: flex;
-  -webkit-justify-content: space-between;
-  justify-content: space-between;
+.mark-tick { position: absolute; top: 0; width: 1px; height: 6px; background: #9e9e9e; }
+.mark-label {
+  position: absolute;
+  top: 8px;
+  -webkit-transform: translateX(-50%);
+  transform: translateX(-50%);
   font-size: var(--font-size-label);
   color: var(--color-label);
+  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------- direction */

@@ -27,24 +27,28 @@
     // tapping exactly on the initial value fires no input event: count the tap itself
     RAT.onRelease(input, touch);
 
-    // marks: values[i] positioned on the track, labelled with labels[i] (or the value)
-    var values = scale.values || [];
+    // Only what is in `labels` is shown: numbers the config didn't ask for would bias the answer.
+    // One label per value sits on that value. Otherwise the values are the edges of bands and
+    // labels[i] is centred between values[i] and values[i + 1], as in the original project
+    // (5 quality labels with values 0, 20 ... 100: "Bad" at 10, "Excellent" at 90).
     var labels = scale.labels || [];
-    var marks = h('div', { class: 'marks' }, values.map(function (v, i) {
-      var pct = ((v - min) / (max - min)) * 100;
-      var text = labels.length === values.length ? labels[i] : (labels.length > 1 ? '' : String(v));
-      return h('span', { class: 'mark', style: 'left:' + pct + '%' }, h('i'), h('em', null, text));
-    }));
-    // labels without values (e.g. 5 quality labels): spread them evenly
-    var spread = labels.length > 1 && labels.length !== values.length
-      ? h('div', { class: 'spread-labels' }, labels.map(function (l) { return h('span', null, l); }))
-      : null;
+    var edges = scale.values || [];
+    if (edges.length < labels.length) { // not enough values: equal bands over the whole range
+      edges = labels.concat('').map(function (_, i) { return min + ((max - min) * i) / labels.length; });
+    }
+    function at(v) { return 'left:' + ((v - min) / (max - min)) * 100 + '%'; }
+    var marks = labels.join('') === '' ? null : h('div', { class: 'marks' },
+      edges.map(function (v) { return h('i', { class: 'mark-tick', style: at(v) }); }),
+      labels.map(function (label, i) {
+        var v = edges.length === labels.length ? edges[i] : (edges[i] + edges[i + 1]) / 2;
+        return h('span', { class: 'mark-label', style: at(v) }, label);
+      }));
 
     var border = scale.borderLabels || [];
     var el = h('div', { class: 'scale scale-continuous' },
       h('div', { class: 'slider-row' },
         border[0] ? h('span', { class: 'border-label' }, border[0]) : null,
-        h('div', { class: 'slider-wrap' }, input, marks, spread),
+        h('div', { class: marks ? 'slider-wrap has-marks' : 'slider-wrap' }, input, marks),
         border[1] ? h('span', { class: 'border-label' }, border[1]) : null));
 
     return {

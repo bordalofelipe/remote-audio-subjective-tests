@@ -65,7 +65,9 @@ Todos os campos do projeto original continuam valendo:
 
 As chaves no singular `anchor`/`reference`, que o original ignorava, também são aceitas.
 
-Os caminhos dos áudios são relativos à pasta do arquivo de config. Formatos aceitos: WAV, FLAC, OGG, MP3, AIFF, W64 e RF64. Um estímulo que não é caminho de áudio aparece como texto, como no original.
+Os caminhos dos áudios são relativos à pasta do arquivo de config. Formatos aceitos: WAV, FLAC, OGG, MP3, AIFF, W64 e RF64. AAC, M4A, WMA e Opus não são aceitos: converta para WAV ou FLAC (ex.: `ffmpeg -i som.aac som.wav`). Um estímulo que não é caminho de áudio aparece como texto, como no original.
+
+Na escala `continuous`, só aparece na tela o que estiver em `labels`; os números de `values` não são mostrados. Com um rótulo por valor, cada rótulo fica sobre o seu valor. Com menos rótulos que valores, os valores são os limites das faixas, e cada rótulo fica no centro da sua: 5 rótulos com `"values": [0, 20, 40, 60, 80, 100]` ficam em 10, 30, 50, 70 e 90.
 
 ### Campos novos (todos opcionais)
 
