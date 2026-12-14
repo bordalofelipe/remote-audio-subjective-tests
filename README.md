@@ -14,7 +14,7 @@ Além do formato original, a interface oferece:
 
 ## Uso rápido (versão empacotada, sem Python)
 
-1. Descompacte `RemoteAudioTest.zip`.
+1. Baixe o `.zip` da versão mais recente em [Releases](https://github.com/bordalofelipe/remote-audio-subjective-tests/releases) e descompacte. Como o `.exe` não é assinado, o Windows pode mostrar um aviso na primeira vez: clique em **Mais informações → Executar assim mesmo**.
 2. Edite `subjective_test_config.json` e coloque seus áudios em `test_signals/` (ou em outra pasta referenciada pela config).
 3. Dê dois cliques em `RemoteAudioTest.exe`. A janela mostra os endereços do teste:
    ```
@@ -258,4 +258,15 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 O script gera `dist\RemoteAudioTest\` (com o `.exe`, a config, os exemplos e os sinais) e `dist\RemoteAudioTest.zip`.
 
+As versões das dependências são fixas em `requirements.txt` e `requirements-build.txt`, para que todo build use as mesmas bibliotecas de áudio. Ao atualizar uma delas, teste a reprodução antes de publicar.
+
 Para personalizar o visual sem recompilar, edite o `theme.css` ao lado do `.exe`. Ele usa as mesmas variáveis do projeto original.
+
+### Publicar uma versão
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+O GitHub Actions (`.github/workflows/release.yml`) gera o pacote e o publica em Releases como `RemoteAudioTest-v1.0.0.zip`. Para só conferir se o pacote é gerado, rode o workflow **Build and release** manualmente na aba Actions: o zip fica anexado à execução, sem publicar nada.
