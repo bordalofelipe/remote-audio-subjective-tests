@@ -174,8 +174,9 @@ Se o CSV estiver aberto no Excel durante o teste, o programa avisa no console e 
   "participant": "Ana",
   "started": "2026-12-14T11:09:15",
   "finished": null,                           // null = o teste não terminou
-  "audio": [{                                 // saída usada; nova entrada se o teste for retomado com outra
-    "since": "2026-12-14T11:09:15", "device": "Focusrite USB", "hostApi": "Windows WASAPI",
+  "runs": [{                                  // nova entrada se o teste for retomado com outra versão ou saída
+    "since": "2026-12-14T11:09:15", "version": "v1.0.0",
+    "device": "Focusrite USB", "hostApi": "Windows WASAPI",
     "outputs": [1, 2], "exclusive": false, "sampleRates": [48000]
   }],
   "questions": [{
@@ -199,6 +200,7 @@ Se o CSV estiver aberto no Excel durante o teste, o programa avisa no console e 
 }
 ```
 
+- `version` é a versão do programa, que também aparece na janela ao abrir. Ela vem da tag do Git: `v1.0.0-3-g1a2b3c4` significa 3 commits depois da `v1.0.0`, e `-dirty` indica que havia alterações sem commit.
 - `role` é `test`, `reference` ou `anchor`.
 - `answer` só traz os campos da escala: `score` (contínua), `score` e `label` (rótulos) ou `azimuth` e `elevation` (direção). Numa página respondida, `null` indica um estímulo que não era avaliado.
 - Com `shuffleQuestions`, as páginas de questões diferentes se intercalam. Para ler na ordem em que aconteceu, ordene por `page` ou use o CSV.
@@ -248,6 +250,7 @@ A interface fica em `web/` e é feita em HTML/JS puro (ES2015, scripts clássico
 | `app/audio_engine.py` | reprodução |
 | `app/results.py` | gravação dos resultados (CSV/JSON) e retomada de sessões |
 | `app/http_api.py` | servidor HTTP e API |
+| `app/version.py` | versão do programa |
 | `web/scales/*.js` | escalas (`discrete`, `dropdown`, `continuous`, `direction`) |
 
 ### Empacotar para quem não tem Python
@@ -269,4 +272,4 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-O GitHub Actions (`.github/workflows/release.yml`) gera o pacote e o publica em Releases como `RemoteAudioTest-v1.0.0.zip`. Para só conferir se o pacote é gerado, rode o workflow **Build and release** manualmente na aba Actions: o zip fica anexado à execução, sem publicar nada.
+O GitHub Actions (`.github/workflows/release.yml`) gera o pacote e o publica em Releases como `RemoteAudioTest-v1.0.0.zip`. Uma tag com hífen, como `v1.0.0-rc.1`, sai como pré-lançamento: serve para testar antes da versão final. Para só conferir se o pacote é gerado, rode o workflow **Build and release** manualmente na aba Actions: o zip fica anexado à execução, sem publicar nada.

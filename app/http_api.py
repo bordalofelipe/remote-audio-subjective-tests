@@ -16,6 +16,7 @@ from .audio_engine import AudioError
 from .config import find_stimulus, public_config
 from .results import ResultsError, Session, saved_sessions
 from .trials import build_trials
+from .version import get_version
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
@@ -33,9 +34,9 @@ class AppState:
         self.engine = engine
         self.results_dir = results_dir or paths.RESULTS_DIR
         self.public = public_config(cfg)
-        # recorded with each session: where the sound came out
-        self.audio = {**engine.describe(),
-                      "sampleRates": sorted({f["samplerate"] for f in cfg["audioFiles"].values()})}
+        # recorded with each session: program version and where the sound came out
+        self.run = {"version": get_version(), **engine.describe(),
+                    "sampleRates": sorted({f["samplerate"] for f in cfg["audioFiles"].values()})}
         self.sessions = {}
         self.unknown = set()  # ids already searched for on disk without success
         self.lock = threading.RLock()
@@ -48,7 +49,7 @@ class AppState:
             return None
         for path, data in saved_sessions(self.cfg, self.results_dir):
             if data.get("sessionId") == session_id and not data.get("finished"):
-                s = self.sessions[session_id] = Session.restore(self.cfg, path, data, self.audio)
+                s = self.sessions[session_id] = Session.restore(self.cfg, path, data, self.run)
                 print(f"[sessão] {s.participant}: recuperada de {path.name}")
                 return s
         self.unknown.add(session_id)
@@ -95,7 +96,7 @@ class AppState:
         self.engine.reset()
         ua = str(body.get("userAgent") or "")[:300]
         s = Session.create(self.cfg, self.results_dir, sid, pid or "anon", trials, seed,
-                           self.audio, user_agent=ua)
+                           self.run, user_agent=ua)
         self.sessions[sid] = s
         print(f"[sessão] {s.participant}: {len(trials)} questões (semente {seed}) -> {s.csv_path.name}")
         if ua:

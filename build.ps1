@@ -17,6 +17,14 @@ Write-Host 'Instalando dependencias...'
 & $py -m pip install --quiet -r requirements-build.txt
 if ($LASTEXITCODE -ne 0) { throw 'pip install falhou' }
 
+# Version shown by the program and recorded with the results (see app\version.py)
+$version = ''
+if (Get-Command git -ErrorAction SilentlyContinue) { $version = git describe --tags --always --dirty }
+if (-not $version) { $version = 'desconhecida' }
+Write-Host "Versao: $version"
+New-Item -ItemType Directory -Force build | Out-Null
+Set-Content build\version.txt $version -Encoding ascii
+
 $out = Join-Path $PSScriptRoot 'dist\RemoteAudioTest'
 # PyInstaller recreates $out: set collected results aside, and keep them out of the zip.
 $results = Join-Path $out 'results'
@@ -29,6 +37,7 @@ Write-Host 'Gerando executavel...'
 & $py -m PyInstaller --noconfirm --clean --onedir --console `
     --name RemoteAudioTest `
     --add-data 'web;web' `
+    --add-data 'build\version.txt;.' `
     --collect-data sounddevice --collect-data soundfile `
     main.py
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller falhou' }

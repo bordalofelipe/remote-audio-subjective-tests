@@ -143,6 +143,7 @@ def run(argv):
     setup_console(f"Remote Audio Test — http://{lan[0]}:{port}" if lan else f"Remote Audio Test — http://localhost:{port}")
 
     print()
+    print(f" Versão:      {state.run['version']}")
     print(f" Teste:       {Path(cfg['path']).name}  ({n_trials} página(s) por sessão)")
     print(f" Áudio:       {engine.device_name} ({engine.device_hostapi}), "
           f"saídas {', '.join(str(i + 1) for i in engine.out_index)}")

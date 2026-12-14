@@ -79,7 +79,7 @@ def saved_sessions(cfg, results_dir):
     for path in results_dir.glob("*.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            if "questions" not in data or data["config"]["questions"] != cfg["raw"]["questions"]:
+            if "runs" not in data or data["config"]["questions"] != cfg["raw"]["questions"]:
                 continue
             found.append((data["started"], path, data))
         except (OSError, ValueError, KeyError, TypeError):
@@ -117,7 +117,7 @@ class Session:
         self._pages = {p["page"] - 1: (qi, p) for qi, q in enumerate(data["questions"]) for p in q["pages"]}
 
     @classmethod
-    def create(cls, cfg, results_dir, session_id, participant, trials, seed, audio, user_agent=""):
+    def create(cls, cfg, results_dir, session_id, participant, trials, seed, run, user_agent=""):
         started = datetime.now()
         stamp = started.isoformat(timespec="seconds")
         results_dir.mkdir(parents=True, exist_ok=True)
@@ -125,7 +125,7 @@ class Session:
             "participant": participant,
             "started": stamp,
             "finished": None,
-            "audio": [{"since": stamp, **audio}],
+            "runs": [{"since": stamp, **run}],
             "questions": [{
                 "id": q["id"],
                 "name": q["name"],
@@ -142,12 +142,12 @@ class Session:
         return s
 
     @classmethod
-    def restore(cls, cfg, json_path, data, audio):
+    def restore(cls, cfg, json_path, data, run):
         """Continue an unfinished session in the same files."""
         s = cls(cfg, json_path, data)
-        last = {k: v for k, v in data["audio"][-1].items() if k != "since"}
-        if last != audio:
-            data["audio"].append({"since": _now(), **audio})
+        last = {k: v for k, v in data["runs"][-1].items() if k != "since"}
+        if last != run:  # resumed with another version of the program or audio output
+            data["runs"].append({"since": _now(), **run})
         return s
 
     @property
