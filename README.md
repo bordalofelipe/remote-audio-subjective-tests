@@ -44,6 +44,8 @@ RemoteAudioTest.exe --port 8080
 RemoteAudioTest.exe --results D:\resultados
 ```
 
+**Retomar um teste interrompido.** Digite o mesmo ID do participante na tela inicial: se houver um teste pela metade, a página mostra quantas questões foram respondidas e oferece **Continuar de onde parou** ou **Começar de novo**. Funciona mesmo depois de reiniciar o programa, em outro tablet ou com outro endereço de rede, porque a sessão é lida dos arquivos em `results/`. A ordem sorteada, as respostas e o contador de reproduções são mantidos. Só vale para o mesmo teste: se `questions` mudar na config, a sessão antiga não é oferecida.
+
 **Uma cópia por vez.** Se o programa já estiver aberto, uma segunda cópia avisa que a porta está em uso, em vez de dividir as conexões com a primeira.
 
 ---
@@ -136,12 +138,12 @@ Para cada sessão são criados três arquivos em `results/`, gravados a cada res
 | Arquivo | Conteúdo |
 |---|---|
 | `<ID>_<data-hora>.csv` | Formato do original (`QuestionId;QuestionAnswers;AnchorAnswers;ReferenceAnswers`), mais `ParticipantId;Timestamp;TrialIndex;QuestionName;Repetition;DisplayOrder`. Respostas de direção aparecem como `az/el`. |
-| `<ID>_<data-hora>_trials.csv` | **Uma linha por estímulo respondido**, pronta para análise: rótulo e valor, `RespAzimuth`, `RespElevation`, alvo, `AzimuthError` (entre ±180°), `ElevationError`, `GreatCircleError`, `FrontBackConfusion`, número de reproduções e tempo na página. |
+| `<ID>_<data-hora>_trials.csv` | **Uma linha por estímulo respondido**, pronta para análise: rótulo e valor, posição respondida (`RespAzimuth`, `RespElevation`), posição-alvo copiada da config, se houver (`TargetAzimuth`, `TargetElevation`), número de reproduções e tempo na página. |
 | `<ID>_<data-hora>.json` | Registro completo: config usada, semente, ordem das páginas e todas as respostas. |
 
 Os CSVs usam `;` como separador e UTF-8 com BOM, para abrir direto no Excel.
 
-`FrontBackConfusion` é `True` quando a resposta está mais perto do alvo espelhado frente↔trás (`180° − az`) do que do próprio alvo. Alvos no plano lateral (±90°) nunca contam.
+A interface só registra a posição respondida: nenhuma métrica de erro espacial é calculada.
 
 ---
 
@@ -186,7 +188,7 @@ A interface fica em `web/` e é feita em HTML/JS puro (ES2015, scripts clássico
 | `app/config.py` | leitura e validação da config |
 | `app/trials.py` | ordem das páginas, embaralhamento e repetições |
 | `app/audio_engine.py` | reprodução |
-| `app/results.py` | CSV/JSON e cálculo dos erros angulares |
+| `app/results.py` | gravação dos resultados (CSV/JSON) e retomada de sessões |
 | `app/http_api.py` | servidor HTTP e API |
 | `web/scales/*.js` | escalas (`discrete`, `dropdown`, `continuous`, `direction`) |
 

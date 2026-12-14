@@ -17,6 +17,14 @@ Write-Host 'Instalando dependencias...'
 & $py -m pip install --quiet -r requirements-build.txt
 if ($LASTEXITCODE -ne 0) { throw 'pip install falhou' }
 
+$out = Join-Path $PSScriptRoot 'dist\RemoteAudioTest'
+# PyInstaller recreates $out: set collected results aside, and keep them out of the zip.
+$results = Join-Path $out 'results'
+$kept = Join-Path $PSScriptRoot 'dist\results_preservados'
+if ((Test-Path $results) -and (Test-Path $kept)) { throw "Ja existe $kept (build anterior interrompido?). Guarde essa pasta antes de continuar." }
+if (Test-Path $results) { Move-Item $results $kept }
+try {
+
 Write-Host 'Gerando executavel...'
 & $py -m PyInstaller --noconfirm --clean --onedir --console `
     --name RemoteAudioTest `
@@ -25,7 +33,6 @@ Write-Host 'Gerando executavel...'
     main.py
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller falhou' }
 
-$out = Join-Path $PSScriptRoot 'dist\RemoteAudioTest'
 Write-Host "Copiando config, exemplos e sinais para $out..."
 Copy-Item subjective_test_config.json $out -Force
 Copy-Item web\theme.css $out -Force
@@ -48,6 +55,13 @@ for ($try = 1; ; $try++) {
         if ($try -ge 10) { throw }
         Write-Host "Arquivos em uso (antivirus?), tentando de novo... ($try)"
         Start-Sleep -Seconds 3
+    }
+}
+
+} finally {
+    if (Test-Path $kept) {
+        New-Item -ItemType Directory -Force $out | Out-Null
+        Move-Item $kept $results
     }
 }
 Write-Host ''

@@ -74,20 +74,64 @@
       banner.textContent = text.connectionLost;
       document.title = cfg.homeInfo.title || document.title;
 
-      var saved = storageGet();
-      if (!saved) return null;
-      return get('/api/session?id=' + encodeURIComponent(saved)).then(function (s) {
-        if (!s.finished && s.answered.length < s.total) return s;
-        storageSet(null);
-        return null;
-      }, function () {
-        storageSet(null);
-        return null;
-      });
-    }).then(showHome);
+      return loadSavedSession();
+    }).then(function (saved) {
+      if (saved) showResume(saved);
+      else showHome();
+    });
   }
 
-  function showHome(resumable) {
+  /** The session this browser was in, if it can be continued. */
+  function loadSavedSession() {
+    var saved = storageGet();
+    if (!saved) return null;
+    return get('/api/session?id=' + encodeURIComponent(saved)).then(function (s) {
+      if (!s.finished && s.answered.length < s.total) return s;
+      storageSet(null);
+      return null;
+    }, function (err) {
+      if (err.status === 404) { // the server doesn't know it: nothing to continue
+        storageSet(null);
+        return null;
+      }
+      // connection failure: keep the session and try again
+      return new Promise(function (resolve) { setTimeout(resolve, 2000); }).then(loadSavedSession);
+    });
+  }
+
+  /** Asks whether to continue an interrupted session. */
+  function showResume(s) {
+    stopPolling();
+    page = null;
+    var overBtn = h('button', { class: 'btn', type: 'button' }, text.startOver);
+    overBtn.addEventListener('click', function () {
+      overBtn.disabled = true;
+      createSession(s.participantId, true).catch(function (err) {
+        reportError(err);
+        overBtn.disabled = false;
+      });
+    });
+    clear(root);
+    root.appendChild(card(
+      h('div', { class: 'ui-title' }, text.resumeTitle),
+      h('div', { class: 'ui-body resume-info' }, fill(text.resumeInfo, {
+        participant: s.participantId, answered: s.answered.length, total: s.total,
+      })),
+      h('button', { class: 'btn btn-primary resume-btn', type: 'button', onclick: function () { beginSession(s); } }, text.resume),
+      overBtn,
+      h('button', { class: 'btn btn-link', type: 'button', onclick: showHome }, text.back)));
+  }
+
+  function createSession(participantId, startOver) {
+    return post('/api/session', {
+      participantId: participantId, startOver: !!startOver, userAgent: navigator.userAgent,
+    }).then(function (res) {
+      if (res.interrupted) showResume(res.interrupted);
+      else beginSession(res);
+    });
+  }
+
+  function showHome() {
     stopPolling();
     page = null;
     var home = config.homeInfo;
@@ -106,7 +150,7 @@
         return;
       }
       startBtn.disabled = true;
-      post('/api/session', { participantId: pid, userAgent: navigator.userAgent }).then(beginSession, function (err) {
+      createSession(pid, false).catch(function (err) {
         reportError(err);
         startBtn.disabled = false;
       });
@@ -114,19 +158,12 @@
     startBtn.addEventListener('click', start);
     idInput.addEventListener('keydown', function (e) { if (e.keyCode === 13) start(); });
 
-    var resumeBox = resumable
-      ? h('div', { class: 'resume' },
-        h('span', null, resumable.participantId + ': ' + resumable.answered.length + '/' + resumable.total),
-        h('button', { class: 'btn', type: 'button', onclick: function () { beginSession(resumable); } }, 'Continuar sessão'))
-      : null;
-
     clear(root);
     root.appendChild(card(
       h('div', { class: 'ui-title' }, home.title),
       h('div', { class: 'ui-body pre-line' }, home.message),
       home.askParticipantId ? h('label', { class: 'field' }, h('span', { class: 'ui-label' }, idLabel), idInput) : null,
-      startBtn,
-      resumeBox));
+      startBtn));
   }
 
   function beginSession(s) {
@@ -319,7 +356,7 @@
     root.appendChild(card(
       h('div', { class: 'ui-title' }, fin.title || text.finishTitle),
       h('div', { class: 'ui-body pre-line' }, fin.message || text.finishMessage),
-      h('button', { class: 'btn', type: 'button', onclick: function () { showHome(null); } }, 'Nova sessão')));
+      h('button', { class: 'btn', type: 'button', onclick: showHome }, 'Nova sessão')));
   }
 
   RAT.started = true;

@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 from . import paths
 from .audio_engine import AudioError
 from .config import find_stimulus, public_config
-from .results import ResultsError, Session
+from .results import ResultsError, Session, saved_sessions
 from .trials import build_trials
 
 mimetypes.add_type("text/javascript", ".js")
@@ -34,13 +34,45 @@ class AppState:
         self.results_dir = results_dir or paths.RESULTS_DIR
         self.public = public_config(cfg)
         self.sessions = {}
+        self.unknown = set()  # ids already searched for on disk without success
         self.lock = threading.RLock()
 
+    def find_session(self, session_id):
+        """Session by id: from memory, or from results/ if the program was restarted."""
+        if session_id in self.sessions:
+            return self.sessions[session_id]
+        if not isinstance(session_id, str) or not session_id or session_id in self.unknown:
+            return None
+        for path, data in saved_sessions(self.cfg, self.results_dir):
+            if data.get("sessionId") == session_id and not data.get("finished"):
+                s = self.sessions[session_id] = Session.restore(self.cfg, path, data)
+                print(f"[sessão] {s.participant_id}: recuperada de {path.name}")
+                return s
+        self.unknown.add(session_id)
+        return None
+
     def session(self, session_id):
-        s = self.sessions.get(session_id)
+        s = self.find_session(session_id)
         if s is None:
-            raise ApiError(HTTPStatus.NOT_FOUND, "Sessão não encontrada (o servidor foi reiniciado?)")
+            raise ApiError(HTTPStatus.NOT_FOUND, "Sessão não encontrada para este teste")
         return s
+
+    def interrupted_session(self, participant_id):
+        """The participant's latest session of this test, if it was left halfway."""
+        wanted = participant_id.casefold()
+        for _, data in saved_sessions(self.cfg, self.results_dir):
+            if str(data.get("participantId", "")).casefold() != wanted or not data.get("answers"):
+                continue
+            if data.get("finished") or len(data["answers"]) >= len(data["trials"]):
+                return None
+            return self.find_session(data["sessionId"])
+        return None
+
+    @staticmethod
+    def describe(s):
+        return {"sessionId": s.id, "participantId": s.participant_id, "trials": s.trials,
+                "started": s.started.isoformat(timespec="seconds"),
+                "finished": s.finished is not None, **s.progress()}
 
     # ------------------------------------------------------------- handlers
 
@@ -51,6 +83,10 @@ class AppState:
         pid = str(body.get("participantId") or "").strip()
         if self.cfg["homeInfo"].get("askParticipantId", True) and not pid:
             raise ApiError(HTTPStatus.BAD_REQUEST, self.cfg["uiText"]["participantIdRequired"])
+        if pid and not body.get("startOver"):
+            interrupted = self.interrupted_session(pid)
+            if interrupted:
+                return {"interrupted": self.describe(interrupted)}  # the page asks what to do
         trials, seed = build_trials(self.cfg)
         sid = uuid.uuid4().hex
         self.engine.reset()
@@ -60,12 +96,10 @@ class AppState:
         print(f"[sessão] {s.participant_id}: {len(trials)} questões (semente {seed}) -> {s.summary_path.name}")
         if ua:
             print(f"[sessão] navegador: {ua}")
-        return {"sessionId": sid, "participantId": s.participant_id, "trials": trials, **s.progress()}
+        return self.describe(s)
 
     def get_session(self, query):
-        s = self.session(query.get("id", [""])[0])
-        return {"sessionId": s.id, "participantId": s.participant_id, "trials": s.trials,
-                "finished": s.finished is not None, **s.progress()}
+        return self.describe(self.session(query.get("id", [""])[0]))
 
     def _stimulus(self, s, body):
         ti = body.get("trialIndex")
@@ -116,7 +150,7 @@ class AppState:
         return self._status_from_body(body)
 
     def _status_from_body(self, body):
-        s = self.sessions.get(body.get("sessionId"))
+        s = self.find_session(body.get("sessionId"))
         return self.status_for(s, body.get("trialIndex"))
 
     def status_for(self, s, trial_index):
@@ -139,7 +173,7 @@ class AppState:
             ti = int(query.get("trial", [""])[0])
         except ValueError:
             ti = None
-        return self.status_for(self.sessions.get(sid), ti)
+        return self.status_for(self.find_session(sid), ti)
 
     def answer(self, body):
         s = self.session(body.get("sessionId"))

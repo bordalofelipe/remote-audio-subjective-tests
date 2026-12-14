@@ -82,12 +82,7 @@ html, body {
 }
 .text-input:focus { outline: 2px solid var(--color-accent); border-color: transparent; }
 
-.resume {
-  padding-top: 0.9rem;
-  border-top: 1px solid #eee;
-  text-align: center;
-}
-.resume span { display: block; margin-bottom: 0.5rem; }
+.btn-link { border-color: transparent; text-transform: none; }
 
 /* ---------------------------------------------------------------- progress */
 
