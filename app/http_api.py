@@ -33,6 +33,9 @@ class AppState:
         self.engine = engine
         self.results_dir = results_dir or paths.RESULTS_DIR
         self.public = public_config(cfg)
+        # recorded with each session: where the sound came out
+        self.audio = {**engine.describe(),
+                      "sampleRates": sorted({f["samplerate"] for f in cfg["audioFiles"].values()})}
         self.sessions = {}
         self.unknown = set()  # ids already searched for on disk without success
         self.lock = threading.RLock()
@@ -45,8 +48,8 @@ class AppState:
             return None
         for path, data in saved_sessions(self.cfg, self.results_dir):
             if data.get("sessionId") == session_id and not data.get("finished"):
-                s = self.sessions[session_id] = Session.restore(self.cfg, path, data)
-                print(f"[sessão] {s.participant_id}: recuperada de {path.name}")
+                s = self.sessions[session_id] = Session.restore(self.cfg, path, data, self.audio)
+                print(f"[sessão] {s.participant}: recuperada de {path.name}")
                 return s
         self.unknown.add(session_id)
         return None
@@ -61,18 +64,18 @@ class AppState:
         """The participant's latest session of this test, if it was left halfway."""
         wanted = participant_id.casefold()
         for _, data in saved_sessions(self.cfg, self.results_dir):
-            if str(data.get("participantId", "")).casefold() != wanted or not data.get("answers"):
+            answered = [bool(p["answeredAt"]) for q in data["questions"] for p in q["pages"]]
+            if data["participant"].casefold() != wanted or not any(answered):
                 continue
-            if data.get("finished") or len(data["answers"]) >= len(data["trials"]):
+            if data["finished"] or all(answered):
                 return None
             return self.find_session(data["sessionId"])
         return None
 
     @staticmethod
     def describe(s):
-        return {"sessionId": s.id, "participantId": s.participant_id, "trials": s.trials,
-                "started": s.started.isoformat(timespec="seconds"),
-                "finished": s.finished is not None, **s.progress()}
+        return {"sessionId": s.id, "participantId": s.participant, "trials": s.trials,
+                "started": s.started, "finished": s.finished, **s.progress()}
 
     # ------------------------------------------------------------- handlers
 
@@ -91,9 +94,10 @@ class AppState:
         sid = uuid.uuid4().hex
         self.engine.reset()
         ua = str(body.get("userAgent") or "")[:300]
-        s = Session(self.cfg, self.results_dir, sid, pid or "anon", trials, seed, user_agent=ua)
+        s = Session.create(self.cfg, self.results_dir, sid, pid or "anon", trials, seed,
+                           self.audio, user_agent=ua)
         self.sessions[sid] = s
-        print(f"[sessão] {s.participant_id}: {len(trials)} questões (semente {seed}) -> {s.summary_path.name}")
+        print(f"[sessão] {s.participant}: {len(trials)} questões (semente {seed}) -> {s.csv_path.name}")
         if ua:
             print(f"[sessão] navegador: {ua}")
         return self.describe(s)
@@ -124,7 +128,7 @@ class AppState:
             raise ApiError(HTTPStatus.BAD_REQUEST, "position inválida")
         saved = self.engine.status().get("positions", {}).get(key, 0.0)
         fresh = (position if position is not None else saved) < 0.05
-        if fresh and q["maxPlays"] is not None and s.plays.get((ti, stim["key"]), 0) >= q["maxPlays"]:
+        if fresh and q["maxPlays"] is not None and s.plays_for(ti).get(stim["key"], 0) >= q["maxPlays"]:
             raise ApiError(HTTPStatus.CONFLICT, self.cfg["uiText"]["maxPlaysReached"])
         self.engine.play(key, stim["_path"], position)
         if fresh:
@@ -178,14 +182,14 @@ class AppState:
     def answer(self, body):
         s = self.session(body.get("sessionId"))
         elapsed = body.get("elapsedMs")
-        elapsed = int(elapsed) if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool) else ""
+        elapsed = int(elapsed) if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool) else None
         try:
             s.record(body.get("trialIndex"), body.get("responses"), elapsed)
         except ResultsError as exc:
             raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
         self.engine.reset()
         prog = s.progress()
-        print(f"[sessão] {s.participant_id}: {len(prog['answered'])}/{prog['total']} respondidas")
+        print(f"[sessão] {s.participant}: {len(prog['answered'])}/{prog['total']} respondidas")
         return prog
 
     def log(self, body):
@@ -200,7 +204,7 @@ class AppState:
         s = self.session(body.get("sessionId"))
         self.engine.reset()
         s.finish()
-        print(f"[sessão] {s.participant_id}: concluída. Resultados em {s.summary_path.parent}")
+        print(f"[sessão] {s.participant}: concluída. Resultados em {s.csv_path.parent}")
         return {"ok": True}
 
 

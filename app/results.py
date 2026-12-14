@@ -1,5 +1,11 @@
-"""Write results to disk after every answered page, so nothing is lost if anything crashes."""
+"""Write results to disk after every answered page, so nothing is lost if anything crashes.
+
+Each session has two files. The JSON is the complete record and the one the session is
+resumed from; its "questions" list mirrors the config's, with the pages each question
+produced. The CSV (one row per answered stimulus) is derived from it.
+"""
 import csv
+import io
 import json
 import os
 import re
@@ -7,17 +13,13 @@ from datetime import datetime
 
 from .config import find_stimulus
 
-SUMMARY_HEADER = ["QuestionId", "QuestionAnswers", "AnchorAnswers", "ReferenceAnswers",
-                  "ParticipantId", "Timestamp", "TrialIndex", "QuestionName", "Repetition",
-                  "DisplayOrder"]
-
-TRIALS_HEADER = ["ParticipantId", "Timestamp", "TrialIndex", "QuestionId", "QuestionName",
-                 "Repetition", "Role", "StimulusIndex", "DisplayPosition", "File",
-                 "ResponseLabel", "ResponseValue", "RespAzimuth", "RespElevation",
-                 "Plays", "ElapsedMs"]
+CSV_HEADER = ["participant", "page", "question", "repetition", "position", "file",
+              "score", "label", "azimuth", "elevation"]
 
 
-# ------------------------------------------------------------------ session
+class ResultsError(Exception):
+    pass
+
 
 def safe_name(text):
     text = re.sub(r"[^\w\-]+", "_", str(text).strip(), flags=re.UNICODE).strip("_")
@@ -32,19 +34,42 @@ def _fmt(v):
     return str(v)
 
 
-def _answer_text(resp):
-    """One answer as text for the summary CSV (same spirit as the original project)."""
-    if resp.get("azimuth") is not None or resp.get("elevation") is not None:
-        if resp.get("elevation") is None:
-            return _fmt(resp.get("azimuth"))
-        return f"{_fmt(resp.get('azimuth'))}/{_fmt(resp.get('elevation'))}"
-    if resp.get("label"):
-        return str(resp["label"])
-    return _fmt(resp.get("value"))
+def _now():
+    return datetime.now().isoformat(timespec="seconds")
 
 
-class ResultsError(Exception):
-    pass
+def _write(path, text, encoding="utf-8"):
+    """Replace the file in one step, so a crash never leaves it half written."""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(text, encoding=encoding, newline="")
+        os.replace(tmp, path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def csv_rows(data):
+    """CSV rows of a session, from its JSON data: rated stimuli of the answered pages, in
+    the order the participant saw them."""
+    pages = [(q, p) for q in data["questions"] for p in q["pages"] if p["answeredAt"]]
+    pages.sort(key=lambda qp: qp[1]["page"])
+    rows = []
+    for q, page in pages:
+        position = 0
+        for stim in page["stimuli"]:
+            if stim["role"] == "test":
+                position += 1
+            answer = stim["answer"]
+            if answer is None:
+                continue  # only there to be heard, e.g. a reference that is not rated
+            rows.append([
+                data["participant"], page["page"], q["id"], page["repetition"],
+                position if stim["role"] == "test" else "",
+                stim["file"] if "file" in stim else stim["text"],
+                *(_fmt(answer.get(k)) for k in ("score", "label", "azimuth", "elevation")),
+            ])
+    return rows
 
 
 def saved_sessions(cfg, results_dir):
@@ -54,7 +79,7 @@ def saved_sessions(cfg, results_dir):
     for path in results_dir.glob("*.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            if data["config"]["questions"] != cfg["raw"]["questions"]:
+            if "questions" not in data or data["config"]["questions"] != cfg["raw"]["questions"]:
                 continue
             found.append((data["started"], path, data))
         except (OSError, ValueError, KeyError, TypeError):
@@ -64,190 +89,184 @@ def saved_sessions(cfg, results_dir):
         yield path, data
 
 
-class Session:
-    def __init__(self, cfg, results_dir, session_id, participant_id, trials, seed, user_agent=""):
-        self.cfg = cfg
-        self.id = session_id
-        self.participant_id = participant_id
-        self.trials = trials
-        self.seed = seed
-        self.user_agent = user_agent
-        self.started = datetime.now()
-        self.answers = {}        # trialIndex -> record
-        self.plays = {}          # (trialIndex, stimulusKey) -> count
-        self.finished = None
+def _new_page(question, trial):
+    """Blank page record, with its stimuli in the order they are shown."""
+    stimuli = question["stimuli"]
+    shown = [*stimuli["references"], *(stimuli["testSignals"][i] for i in trial["testSignalOrder"]),
+             *stimuli["anchors"]]
+    return {
+        "page": trial["trialIndex"] + 1,
+        "repetition": trial["repetition"],
+        "answeredAt": None,
+        "seconds": None,
+        "stimuli": [{"role": s["role"], "index": s["index"],
+                     **({"file": s["file"]} if s["kind"] == "audio" else {"text": s["text"]}),
+                     "plays": 0, "answer": None} for s in shown],
+    }
 
-        results_dir.mkdir(parents=True, exist_ok=True)
-        base = f"{safe_name(participant_id)}_{self.started:%Y%m%d-%H%M%S}"
-        self.summary_path = results_dir / f"{base}.csv"
-        self.trials_path = results_dir / f"{base}_trials.csv"
-        self.json_path = results_dir / f"{base}.json"
-        for path, header in ((self.summary_path, SUMMARY_HEADER), (self.trials_path, TRIALS_HEADER)):
-            with open(path, "w", newline="", encoding="utf-8-sig") as f:
-                csv.writer(f, delimiter=";").writerow(header)
-        self._write_json()
+
+class Session:
+    """One participant's run. `data` is exactly what the JSON file holds."""
+
+    def __init__(self, cfg, json_path, data):
+        self.cfg = cfg
+        self.data = data
+        self.json_path = json_path
+        self.csv_path = json_path.with_suffix(".csv")
+        # trialIndex (page number - 1) -> (question index, page record)
+        self._pages = {p["page"] - 1: (qi, p) for qi, q in enumerate(data["questions"]) for p in q["pages"]}
 
     @classmethod
-    def restore(cls, cfg, json_path, data):
-        """Rebuild an unfinished session from its JSON file, to continue in the same files."""
-        s = cls.__new__(cls)
-        s.cfg = cfg
-        s.id = data["sessionId"]
-        s.participant_id = data["participantId"]
-        s.trials = data["trials"]
-        s.seed = data["seed"]
-        s.user_agent = data.get("userAgent", "")
-        s.started = datetime.fromisoformat(data["started"])
-        s.finished = None
-        s.answers = {a["trialIndex"]: a for a in data["answers"]}
-        s.plays = {}
-        for a in data["answers"]:
-            s.plays.update({(a["trialIndex"], key): n for key, n in a.get("plays", {}).items()})
-        # plays on the page that was open (files from older versions don't have them)
-        for p in data.get("plays", []):
-            s.plays[(p["trialIndex"], p["stimulus"])] = p["count"]
-        s.json_path = json_path
-        s.summary_path = json_path.with_suffix(".csv")
-        s.trials_path = json_path.with_name(json_path.stem + "_trials.csv")
+    def create(cls, cfg, results_dir, session_id, participant, trials, seed, audio, user_agent=""):
+        started = datetime.now()
+        stamp = started.isoformat(timespec="seconds")
+        results_dir.mkdir(parents=True, exist_ok=True)
+        s = cls(cfg, results_dir / f"{safe_name(participant)}_{started:%Y%m%d-%H%M%S}.json", {
+            "participant": participant,
+            "started": stamp,
+            "finished": None,
+            "audio": [{"since": stamp, **audio}],
+            "questions": [{
+                "id": q["id"],
+                "name": q["name"],
+                "pages": [_new_page(q, t) for t in trials if t["questionIndex"] == q["index"]],
+            } for q in cfg["questions"]],
+            "seed": seed,
+            "sessionId": session_id,
+            "userAgent": user_agent,
+            "configFile": cfg["path"],
+            "config": cfg["raw"],
+        })
+        s._write_json()
+        s._write_csv()
         return s
+
+    @classmethod
+    def restore(cls, cfg, json_path, data, audio):
+        """Continue an unfinished session in the same files."""
+        s = cls(cfg, json_path, data)
+        last = {k: v for k, v in data["audio"][-1].items() if k != "since"}
+        if last != audio:
+            data["audio"].append({"since": _now(), **audio})
+        return s
+
+    @property
+    def id(self):
+        return self.data["sessionId"]
+
+    @property
+    def participant(self):
+        return self.data["participant"]
+
+    @property
+    def started(self):
+        return self.data["started"]
+
+    @property
+    def finished(self):
+        return self.data["finished"] is not None
+
+    @property
+    def trials(self):
+        """The pages as the tablet needs them, in order (same format as build_trials)."""
+        return [{
+            "questionIndex": qi,
+            "questionId": self.data["questions"][qi]["id"],
+            "repetition": page["repetition"],
+            "testSignalOrder": [s["index"] for s in page["stimuli"] if s["role"] == "test"],
+            "trialIndex": ti,
+        } for ti, (qi, page) in sorted(self._pages.items())]
+
+    def progress(self):
+        return {"answered": [ti for ti, (_, p) in sorted(self._pages.items()) if p["answeredAt"]],
+                "total": len(self._pages)}
 
     # -------------------------------------------------------------- plays
 
     def count_play(self, trial_index, key):
-        k = (trial_index, key)
-        self.plays[k] = self.plays.get(k, 0) + 1
+        for stim in self._pages[trial_index][1]["stimuli"]:
+            if f"{stim['role']}{stim['index']}" == key:
+                stim["plays"] += 1
         try:
             self._write_json()  # so maxPlays still holds if the program is restarted
         except OSError:
             pass  # file briefly locked (antivirus, sync): the next write includes this play
-        return self.plays[k]
 
     def plays_for(self, trial_index):
-        return {key: n for (ti, key), n in self.plays.items() if ti == trial_index}
+        if trial_index not in self._pages:
+            return {}
+        return {f"{s['role']}{s['index']}": s["plays"]
+                for s in self._pages[trial_index][1]["stimuli"] if s["plays"]}
 
     # ------------------------------------------------------------- answers
 
     def record(self, trial_index, responses, elapsed_ms):
-        if not isinstance(trial_index, int) or not 0 <= trial_index < len(self.trials):
+        if not isinstance(trial_index, int) or trial_index not in self._pages:
             raise ResultsError("trialIndex inválido")
-        if trial_index in self.answers:
+        question_index, page = self._pages[trial_index]
+        if page["answeredAt"]:
             raise ResultsError("Esta questão já foi respondida")
-        trial = self.trials[trial_index]
-        q = self.cfg["questions"][trial["questionIndex"]]
-        now = datetime.now()
-        display_pos = {i: p for p, i in enumerate(trial["testSignalOrder"])}
-
-        clean = []
-        for r in responses if isinstance(responses, list) else []:
-            role, idx = r.get("role"), r.get("index")
-            stim = find_stimulus(self.cfg, trial["questionIndex"], role, idx)
-            if stim is None or (role == "test" and idx not in display_pos):
-                raise ResultsError(f"Resposta para estímulo desconhecido: {role}{idx}")
-            clean.append({
-                "role": role, "index": idx,
-                "label": r.get("label"), "value": r.get("value"),
-                "azimuth": r.get("azimuth"), "elevation": r.get("elevation"),
-                "stim": stim,
-            })
+        q = self.cfg["questions"][question_index]
+        shown = {(s["role"], s["index"]): s for s in page["stimuli"]}
 
         # the page enforces these too; checking here keeps the data clean whatever the client
-        given = {(c["role"], c["index"]) for c in clean}
-        if len(given) != len(clean):
-            raise ResultsError("Resposta duplicada para o mesmo estímulo")
-        required = [("test", i) for i in trial["testSignalOrder"]]
-        if q["referenceEvaluated"]:
-            required += [("reference", s["index"]) for s in q["stimuli"]["references"]]
-        if q["anchorEvaluated"]:
-            required += [("anchor", s["index"]) for s in q["stimuli"]["anchors"]]
-        missing = [f"{r}{i}" for r, i in required if (r, i) not in given]
+        answers = {}
+        for r in responses if isinstance(responses, list) else []:
+            key = (r.get("role"), r.get("index"))
+            name = f"{key[0]}{key[1]}"
+            if key not in shown:
+                raise ResultsError(f"Resposta para estímulo desconhecido: {name}")
+            if key in answers:
+                raise ResultsError("Resposta duplicada para o mesmo estímulo")
+            fields = {"score": r.get("value"), "label": r.get("label") or None,
+                      "azimuth": r.get("azimuth"), "elevation": r.get("elevation")}
+            if fields["azimuth"] is None and fields["score"] is None and fields["label"] is None:
+                raise ResultsError(f"Resposta vazia para {name}")
+            if (q["mustPlayBeforeAnswer"] and not shown[key]["plays"]
+                    and find_stimulus(self.cfg, question_index, *key)["kind"] == "audio"):
+                raise ResultsError(f"{name} precisa ser tocado antes de responder")
+            answers[key] = {k: v for k, v in fields.items() if v is not None}
+
+        rated = {"test": True, "reference": q["referenceEvaluated"], "anchor": q["anchorEvaluated"]}
+        missing = [f"{role}{i}" for role, i in shown if rated[role] and (role, i) not in answers]
         if missing:
             raise ResultsError(f"Faltam respostas: {', '.join(missing)}")
-        for c in clean:
-            if c["azimuth"] is None and c["value"] is None and not c["label"]:
-                raise ResultsError(f"Resposta vazia para {c['role']}{c['index']}")
-            if (q["mustPlayBeforeAnswer"] and c["stim"]["kind"] == "audio"
-                    and not self.plays.get((trial_index, c["stim"]["key"]))):
-                raise ResultsError(f"{c['role']}{c['index']} precisa ser tocado antes de responder")
 
-        # trials CSV: one row per answered stimulus, in display order (refs, tests, anchors)
-        role_order = {"reference": 0, "test": 1, "anchor": 2}
-        clean.sort(key=lambda c: (role_order[c["role"]], display_pos.get(c["index"], c["index"])
-                                  if c["role"] == "test" else c["index"]))
-        rows = []
-        for c in clean:
-            stim = c["stim"]
-            rows.append({
-                "ParticipantId": self.participant_id,
-                "Timestamp": now.isoformat(timespec="seconds"),
-                "TrialIndex": trial_index,
-                "QuestionId": q["id"],
-                "QuestionName": q["name"],
-                "Repetition": trial["repetition"],
-                "Role": c["role"],
-                "StimulusIndex": c["index"],
-                "DisplayPosition": display_pos.get(c["index"], "") if c["role"] == "test" else "",
-                "File": stim.get("file") or stim.get("text", ""),
-                "ResponseLabel": c["label"] or "",
-                "ResponseValue": _fmt(c["value"]),
-                "RespAzimuth": _fmt(c["azimuth"]),
-                "RespElevation": _fmt(c["elevation"]),
-                "Plays": self.plays.get((trial_index, stim["key"]), 0),
-                "ElapsedMs": elapsed_ms,
-            })
-
-        # summary CSV: the original project's columns plus context
-        def joined(role):
-            items = sorted((c for c in clean if c["role"] == role), key=lambda c: c["index"])
-            return ",".join(_answer_text(c) for c in items) or "null"
-
-        summary = [q["id"], joined("test"), joined("anchor"), joined("reference"),
-                   self.participant_id, now.isoformat(timespec="seconds"), trial_index, q["name"],
-                   trial["repetition"], ",".join(str(i) for i in trial["testSignalOrder"])]
-
-        with open(self.trials_path, "a", newline="", encoding="utf-8-sig") as f:
-            csv.DictWriter(f, TRIALS_HEADER, delimiter=";").writerows(rows)
-        with open(self.summary_path, "a", newline="", encoding="utf-8-sig") as f:
-            csv.writer(f, delimiter=";").writerow(summary)
-
-        self.answers[trial_index] = {
-            "trialIndex": trial_index,
-            "questionIndex": trial["questionIndex"],
-            "questionId": q["id"],
-            "repetition": trial["repetition"],
-            "testSignalOrder": trial["testSignalOrder"],
-            "answeredAt": now.isoformat(timespec="seconds"),
-            "elapsedMs": elapsed_ms,
-            "plays": self.plays_for(trial_index),
-            "responses": [{k: v for k, v in c.items() if k != "stim"}
-                          | {"file": c["stim"].get("file")}
-                          for c in clean],
-        }
-        self._write_json()
+        for key, answer in answers.items():
+            shown[key]["answer"] = answer
+        page["answeredAt"] = _now()
+        page["seconds"] = None if elapsed_ms is None else round(elapsed_ms / 1000, 1)
+        try:
+            self._write_json()
+        except OSError as exc:  # not saved: leave the page unanswered so it can be sent again
+            for key in answers:
+                shown[key]["answer"] = None
+            page["answeredAt"] = page["seconds"] = None
+            print(f"[sessão] ERRO ao gravar {self.json_path.name}: {exc}")
+            raise ResultsError("Não foi possível gravar a resposta. Tente de novo.") from exc
+        self._write_csv()
 
     def finish(self):
-        self.finished = datetime.now()
+        self.data["finished"] = _now()
         self._write_json()
+        self._write_csv()
+
+    # --------------------------------------------------------------- files
 
     def _write_json(self):
-        data = {
-            "participantId": self.participant_id,
-            "sessionId": self.id,
-            "started": self.started.isoformat(timespec="seconds"),
-            "finished": self.finished.isoformat(timespec="seconds") if self.finished else None,
-            "configFile": self.cfg["path"],
-            "seed": self.seed,
-            "userAgent": self.user_agent,
-            "trials": self.trials,
-            "answers": [self.answers[k] for k in sorted(self.answers)],
-            "plays": [{"trialIndex": ti, "stimulus": key, "count": n}
-                      for (ti, key), n in sorted(self.plays.items())],
-            "config": self.cfg["raw"],
-        }
-        tmp = self.json_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, self.json_path)
+        _write(self.json_path, json.dumps(self.data, ensure_ascii=False, indent=2))
 
-    def progress(self):
-        return {"answered": sorted(self.answers), "total": len(self.trials)}
-
-
+    def _write_csv(self):
+        """Rewrite the whole CSV. If it can't be written (e.g. open in Excel) the test goes on:
+        the answers are in the JSON, and the next write includes every row."""
+        out = io.StringIO()
+        writer = csv.writer(out, delimiter=";")
+        writer.writerow(CSV_HEADER)
+        writer.writerows(csv_rows(self.data))
+        try:
+            _write(self.csv_path, out.getvalue(), encoding="utf-8-sig")
+        except OSError:
+            print(f"[sessão] AVISO: não foi possível atualizar {self.csv_path.name}. Está aberto em outro programa?\n"
+                  + (f"         O CSV está incompleto. Todas as respostas estão em {self.json_path.name}."
+                     if self.finished else
+                     "         Nenhuma resposta se perdeu. Feche o arquivo: ele é refeito na próxima resposta."))

@@ -90,6 +90,10 @@ class AudioEngine:
         self._ramp_len = 1
         self._saved = {}          # key -> position (seconds) where it was paused
 
+    def describe(self):
+        return {"device": self.device_name, "hostApi": self.device_hostapi,
+                "outputs": [i + 1 for i in self.out_index], "exclusive": bool(self.exclusive)}
+
     # ---------------------------------------------------------------- loading
 
     def _load(self, path):

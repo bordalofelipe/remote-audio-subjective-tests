@@ -130,17 +130,75 @@ Em testes de localização, ponha a posição no nome do arquivo (ex.: `az30_el0
 
 ## Resultados
 
-Para cada sessão são criados três arquivos em `results/`, gravados a cada resposta para não perder nada se algo travar:
+Cada sessão cria dois arquivos em `results/`, atualizados a cada resposta para não perder nada se algo travar:
 
 | Arquivo | Conteúdo |
 |---|---|
-| `<ID>_<data-hora>.csv` | Formato do original (`QuestionId;QuestionAnswers;AnchorAnswers;ReferenceAnswers`), mais `ParticipantId;Timestamp;TrialIndex;QuestionName;Repetition;DisplayOrder`. Respostas de direção aparecem como `az/el`. |
-| `<ID>_<data-hora>_trials.csv` | **Uma linha por estímulo respondido**, pronta para análise: arquivo tocado (`File`), rótulo e valor, posição respondida (`RespAzimuth`, `RespElevation`), número de reproduções e tempo na página. |
-| `<ID>_<data-hora>.json` | Registro completo: config usada, semente, ordem das páginas e todas as respostas. |
-
-Os CSVs usam `;` como separador e UTF-8 com BOM, para abrir direto no Excel.
+| `<ID>_<data-hora>.csv` | Uma linha por estímulo respondido, pronta para análise. |
+| `<ID>_<data-hora>.json` | Registro completo da sessão. É dele que o programa lê para retomar um teste. |
 
 A interface só registra a posição respondida: nenhuma métrica de erro espacial é calculada.
+
+### CSV
+
+As colunas são sempre as mesmas, e as que não se aplicam à escala ficam vazias. O separador é `;`, o decimal é ponto e a codificação é UTF-8 com BOM.
+
+```
+participant;page;question;repetition;position;file;score;label;azimuth;elevation
+Ana;1;loc;2;1;spatial_signals/az90_el0.wav;;;85;0
+```
+
+| Coluna | Conteúdo |
+|---|---|
+| `participant` | ID do participante |
+| `page` | número da página na ordem em que o participante a viu, a partir de 1 |
+| `question` | `id` da questão na config (ou a posição dela, a partir de 1) |
+| `repetition` | número da repetição |
+| `position` | posição do sinal de teste na tela, a partir de 1; vazia em referências e âncoras |
+| `file` | áudio tocado, como está na config (ou o texto, em estímulos de texto) |
+| `score` | valor da escala contínua, ou o de `values` para o rótulo escolhido (sem `values`, a posição do rótulo, a partir de 0) |
+| `label` | rótulo escolhido (`discrete` e `dropdown`) |
+| `azimuth`, `elevation` | posição respondida, em graus (`direction`) |
+
+Se o CSV estiver aberto no Excel durante o teste, o programa avisa no console e continua. O arquivo é refeito por inteiro na resposta seguinte.
+
+### JSON
+
+`questions` espelha a config: `questions[i]` do resultado corresponde a `questions[i]` da config. Cada questão traz em `pages` as telas que gerou: uma por repetição ou, com `splitTestSignals`, uma por som e por repetição.
+
+```jsonc
+{
+  "participant": "Ana",
+  "started": "2026-12-14T11:09:15",
+  "finished": null,                           // null = o teste não terminou
+  "audio": [{                                 // saída usada; nova entrada se o teste for retomado com outra
+    "since": "2026-12-14T11:09:15", "device": "Focusrite USB", "hostApi": "Windows WASAPI",
+    "outputs": [1, 2], "exclusive": false, "sampleRates": [48000]
+  }],
+  "questions": [{
+    "id": "loc",
+    "name": "De onde vem o som?",
+    "pages": [{
+      "page": 1,                              // ordem em que o participante viu, no teste inteiro
+      "repetition": 2,
+      "answeredAt": "2026-12-14T11:09:40",    // null = ainda não respondida
+      "seconds": 24.0,                        // tempo na página
+      "stimuli": [{                           // na ordem da tela
+        "role": "test", "index": 4,           // testSignals[4] desta questão
+        "file": "spatial_signals/az90_el0.wav",
+        "plays": 1,                           // quantas vezes foi tocado
+        "answer": { "azimuth": 85, "elevation": 0 }
+      }]
+    }]
+  }],
+  "seed": 1440497833, "sessionId": "…", "userAgent": "…", "configFile": "…",
+  "config": { }                               // cópia da config usada
+}
+```
+
+- `role` é `test`, `reference` ou `anchor`.
+- `answer` só traz os campos da escala: `score` (contínua), `score` e `label` (rótulos) ou `azimuth` e `elevation` (direção). Numa página respondida, `null` indica um estímulo que não era avaliado.
+- Com `shuffleQuestions`, as páginas de questões diferentes se intercalam. Para ler na ordem em que aconteceu, ordene por `page` ou use o CSV.
 
 ---
 
