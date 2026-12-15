@@ -37,6 +37,7 @@ class AppState:
         # recorded with each session: program version and where the sound came out
         self.run = {"version": get_version(), **engine.describe(),
                     "sampleRates": sorted({f["samplerate"] for f in cfg["audioFiles"].values()})}
+        self.user_agent = ""  # browser of the request being handled
         self.sessions = {}
         self.unknown = set()  # ids already searched for on disk without success
         self.lock = threading.RLock()
@@ -49,7 +50,7 @@ class AppState:
             return None
         for path, data in saved_sessions(self.cfg, self.results_dir):
             if data.get("sessionId") == session_id and not data.get("finished"):
-                s = self.sessions[session_id] = Session.restore(self.cfg, path, data, self.run)
+                s = self.sessions[session_id] = Session.restore(self.cfg, path, data)
                 print(f"[sessão] {s.participant}: recuperada de {path.name}")
                 return s
         self.unknown.add(session_id)
@@ -73,6 +74,15 @@ class AppState:
             return self.find_session(data["sessionId"])
         return None
 
+    def current_run(self):
+        return {**self.run, "userAgent": self.user_agent}
+
+    def record_resume(self, s):
+        s.add_run(self.current_run())
+        prog = s.progress()
+        print(f"[sessão] {s.participant}: retomada com {len(prog['answered'])}/{prog['total']} respondidas\n"
+              f"[sessão] navegador: {self.user_agent}")
+
     @staticmethod
     def describe(s):
         return {"sessionId": s.id, "participantId": s.participant, "trials": s.trials,
@@ -94,13 +104,20 @@ class AppState:
         trials, seed = build_trials(self.cfg)
         sid = uuid.uuid4().hex
         self.engine.reset()
-        ua = str(body.get("userAgent") or "")[:300]
         s = Session.create(self.cfg, self.results_dir, sid, pid or "anon", trials, seed,
-                           self.run, user_agent=ua)
+                           self.current_run())
         self.sessions[sid] = s
         print(f"[sessão] {s.participant}: {len(trials)} questões (semente {seed}) -> {s.csv_path.name}")
-        if ua:
-            print(f"[sessão] navegador: {ua}")
+        print(f"[sessão] navegador: {self.user_agent}")
+        return self.describe(s)
+
+    def resume_session(self, body):
+        """The participant chose to continue an interrupted session."""
+        s = self.session(body.get("sessionId"))
+        if s.finished:
+            raise ApiError(HTTPStatus.CONFLICT, "Este teste já foi concluído")
+        self.engine.reset()
+        self.record_resume(s)
         return self.describe(s)
 
     def get_session(self, query):
@@ -131,6 +148,8 @@ class AppState:
         fresh = (position if position is not None else saved) < 0.05
         if fresh and q["maxPlays"] is not None and s.plays_for(ti).get(stim["key"], 0) >= q["maxPlays"]:
             raise ApiError(HTTPStatus.CONFLICT, self.cfg["uiText"]["maxPlaysReached"])
+        if not s.in_run:  # the program was restarted with the page still open
+            self.record_resume(s)
         self.engine.play(key, stim["_path"], position)
         if fresh:
             s.count_play(ti, stim["key"])
@@ -182,6 +201,8 @@ class AppState:
 
     def answer(self, body):
         s = self.session(body.get("sessionId"))
+        if not s.in_run:
+            self.record_resume(s)
         elapsed = body.get("elapsedMs")
         elapsed = int(elapsed) if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool) else None
         try:
@@ -214,6 +235,7 @@ ROUTES = {
     ("GET", "/api/session"): AppState.get_session,
     ("GET", "/api/status"): AppState.get_status,
     ("POST", "/api/session"): AppState.create_session,
+    ("POST", "/api/resume"): AppState.resume_session,
     ("POST", "/api/play"): AppState.play,
     ("POST", "/api/pause"): AppState.pause,
     ("POST", "/api/stop"): AppState.stop,
@@ -262,6 +284,7 @@ def make_handler(state):
                 else:
                     arg = parse_qs(url.query)
                 with state.lock:
+                    state.user_agent = (self.headers.get("User-Agent") or "")[:300]
                     result = fn(state, arg)
                 self._json(HTTPStatus.OK, result)
             except ApiError as exc:

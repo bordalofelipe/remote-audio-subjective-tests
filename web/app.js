@@ -111,20 +111,28 @@
         overBtn.disabled = false;
       });
     });
+    var resumeBtn = h('button', { class: 'btn btn-primary resume-btn', type: 'button' }, text.resume);
+    resumeBtn.addEventListener('click', function () {
+      resumeBtn.disabled = true;
+      post('/api/resume', { sessionId: s.sessionId }).then(beginSession).catch(function (err) {
+        reportError(err);
+        resumeBtn.disabled = false;
+      });
+    });
     clear(root);
     root.appendChild(card(
       h('div', { class: 'ui-title' }, text.resumeTitle),
       h('div', { class: 'ui-body resume-info' }, fill(text.resumeInfo, {
         participant: s.participantId, answered: s.answered.length, total: s.total,
       })),
-      h('button', { class: 'btn btn-primary resume-btn', type: 'button', onclick: function () { beginSession(s); } }, text.resume),
+      resumeBtn,
       overBtn,
       h('button', { class: 'btn btn-link', type: 'button', onclick: showHome }, text.back)));
   }
 
   function createSession(participantId, startOver) {
     return post('/api/session', {
-      participantId: participantId, startOver: !!startOver, userAgent: navigator.userAgent,
+      participantId: participantId, startOver: !!startOver,
     }).then(function (res) {
       if (res.interrupted) showResume(res.interrupted);
       else beginSession(res);

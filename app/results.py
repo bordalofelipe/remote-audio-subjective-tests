@@ -113,11 +113,12 @@ class Session:
         self.data = data
         self.json_path = json_path
         self.csv_path = json_path.with_suffix(".csv")
+        self.in_run = False  # whether "runs" already covers this execution of the program
         # trialIndex (page number - 1) -> (question index, page record)
         self._pages = {p["page"] - 1: (qi, p) for qi, q in enumerate(data["questions"]) for p in q["pages"]}
 
     @classmethod
-    def create(cls, cfg, results_dir, session_id, participant, trials, seed, run, user_agent=""):
+    def create(cls, cfg, results_dir, session_id, participant, trials, seed, run):
         started = datetime.now()
         stamp = started.isoformat(timespec="seconds")
         results_dir.mkdir(parents=True, exist_ok=True)
@@ -133,22 +134,27 @@ class Session:
             } for q in cfg["questions"]],
             "seed": seed,
             "sessionId": session_id,
-            "userAgent": user_agent,
             "configFile": cfg["path"],
             "config": cfg["raw"],
         })
+        s.in_run = True
         s._write_json()
         s._write_csv()
         return s
 
     @classmethod
-    def restore(cls, cfg, json_path, data, run):
+    def restore(cls, cfg, json_path, data):
         """Continue an unfinished session in the same files."""
-        s = cls(cfg, json_path, data)
-        last = {k: v for k, v in data["runs"][-1].items() if k != "since"}
-        if last != run:  # resumed with another version of the program or audio output
-            data["runs"].append({"since": _now(), **run})
-        return s
+        return cls(cfg, json_path, data)
+
+    def add_run(self, run):
+        """Record that the session was resumed."""
+        self.data["runs"].append({"since": _now(), **run})
+        self.in_run = True
+        try:
+            self._write_json()
+        except OSError:
+            pass  # file briefly locked (antivirus, sync): the next write includes it
 
     @property
     def id(self):

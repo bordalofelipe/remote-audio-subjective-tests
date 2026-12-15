@@ -174,10 +174,11 @@ Se o CSV estiver aberto no Excel durante o teste, o programa avisa no console e 
   "participant": "Ana",
   "started": "2026-12-14T11:09:15",
   "finished": null,                           // null = o teste não terminou
-  "runs": [{                                  // nova entrada se o teste for retomado com outra versão ou saída
+  "runs": [{                                  // uma entrada no início e outra a cada retomada
     "since": "2026-12-14T11:09:15", "version": "v1.0.0",
     "device": "Focusrite USB", "hostApi": "Windows WASAPI",
-    "outputs": [1, 2], "exclusive": false, "sampleRates": [48000]
+    "outputs": [1, 2], "exclusive": false, "sampleRates": [48000],
+    "userAgent": "…"                          // navegador que controlou o teste
   }],
   "questions": [{
     "id": "loc",
@@ -195,11 +196,12 @@ Se o CSV estiver aberto no Excel durante o teste, o programa avisa no console e 
       }]
     }]
   }],
-  "seed": 1440497833, "sessionId": "…", "userAgent": "…", "configFile": "…",
+  "seed": 1440497833, "sessionId": "…", "configFile": "…",
   "config": { }                               // cópia da config usada
 }
 ```
 
+- `runs` mostra em que condições cada trecho do teste foi feito: uma página pertence à última entrada com `since` anterior ao `answeredAt` dela. Conta como retomada continuar o teste pela tela inicial, recarregar a página ou reabrir o programa com a página ainda aberta no tablet.
 - `version` é a versão do programa, que também aparece na janela ao abrir. Ela vem da tag do Git: `v1.0.0-3-g1a2b3c4` significa 3 commits depois da `v1.0.0`, e `-dirty` indica que havia alterações sem commit.
 - `role` é `test`, `reference` ou `anchor`.
 - `answer` só traz os campos da escala: `score` (contínua), `score` e `label` (rótulos) ou `azimuth` e `elevation` (direção). Numa página respondida, `null` indica um estímulo que não era avaliado.
@@ -223,7 +225,7 @@ Se o CSV estiver aberto no Excel durante o teste, o programa avisa no console e 
 A interface foi escrita para rodar em navegadores antigos: JavaScript ES2015 sem módulos, CSS sem recursos recentes e toque funcionando mesmo sem Pointer Events. O alvo é o WebView do Android 7 (Chromium ≥ 51). A tela foi dimensionada para ~600×960 px, o tamanho do Nexus 7 em retrato: player, as duas vistas da escala de direção e o botão cabem sem rolar.
 
 - **Navegador.** Use o navegador que vem no LineageOS (Jelly, baseado no WebView do sistema). Não é preciso instalar nada.
-- **Erros aparecem no computador.** O tablet não tem ferramentas de desenvolvedor, então erros de JavaScript são enviados ao console do servidor como `[tablet] ERRO: ...`, junto com o navegador. O navegador de cada sessão também é registrado no JSON de resultados.
+- **Erros aparecem no computador.** O tablet não tem ferramentas de desenvolvedor, então erros de JavaScript são enviados ao console do servidor como `[tablet] ERRO: ...`, junto com o navegador. O navegador usado também é registrado no JSON de resultados, em `runs`.
 - **Retrato.** Trave a rotação em retrato.
 - **Tela sempre ligada.** Em *Opções do desenvolvedor → Permanecer ativo*, a tela não apaga enquanto carrega.
 - **Prender o participante no navegador.** *Configurações → Segurança → Fixação de tela* (screen pinning) impede o participante de sair dele.
