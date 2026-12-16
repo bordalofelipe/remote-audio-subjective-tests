@@ -92,6 +92,7 @@ Na escala `continuous`, só aparece na tela o que estiver em `labels`; os númer
     "repetitions": 2,           // cada questão é repetida N vezes
     "seed": null                // null = sorteada (e salva nos resultados)
   },
+  "showProgress": true,         // mostra "Questão 3 de 15" e a barra; sem isso, não aparece, como no original
   "uiText": { "play": "Tocar", "progress": "Questão {current} de {total}" },   // textos da interface
   "questions": [{
     "testSignals": ["test_signals/az30_el0.wav", "test_signals/az90_el0.wav"],   // igual ao original

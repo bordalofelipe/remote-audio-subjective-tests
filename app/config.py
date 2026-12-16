@@ -268,6 +268,10 @@ def load_config(config_path):
     if rand["seed"] is not None and (isinstance(rand["seed"], bool) or not isinstance(rand["seed"], int)):
         raise ConfigError("randomization.seed: esperado um inteiro ou null")
 
+    show_progress = raw.get("showProgress", False)
+    if not isinstance(show_progress, bool):
+        raise ConfigError("showProgress: use true ou false")
+
     ui_text = {**DEFAULT_UI_TEXT, **(raw.get("uiText") or {})}
 
     questions_raw = raw.get("questions")
@@ -323,6 +327,7 @@ def load_config(config_path):
         "raw": raw,
         "homeInfo": home,
         "finishInfo": finish,
+        "showProgress": show_progress,
         "randomization": rand,
         "server": server,
         "audio": audio,
@@ -345,6 +350,7 @@ def public_config(cfg):
     return {
         "homeInfo": cfg["homeInfo"],
         "finishInfo": cfg["finishInfo"],
+        "showProgress": cfg["showProgress"],
         "uiText": cfg["uiText"],
         "questions": questions,
     }

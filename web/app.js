@@ -260,7 +260,7 @@
 
     clear(root);
     root.appendChild(card(
-      h('div', { class: 'progress' },
+      !config.showProgress ? null : h('div', { class: 'progress' },
         h('span', null, fill(text.progress, { current: current, total: total })),
         h('div', { class: 'progress-bar' }, h('i', { style: 'width:' + ((current - 1) / total) * 100 + '%' }))),
       q.name ? h('div', { class: 'ui-title' }, q.name) : null,

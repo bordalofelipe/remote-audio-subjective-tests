@@ -23,6 +23,7 @@
     "repetitions": 2,
     "seed": null
   },
+  "showProgress": true,
   "questions": [
     {
       "id": "loc",
