@@ -4,6 +4,9 @@
 //   "ccw" (default, SOFA/AES69): 0° = front, +90° = left,  180° = back
 //   "cw":                        0° = front, +90° = right, 180° = back
 // Elevation: 0° = ear level, +90° = above, -90° = below.
+//
+// No angle is written on the screen unless the config asks for it (axis.ticks, scale.showValue):
+// as on the continuous scale, numbers could bias the answer.
 (function (RAT) {
   'use strict';
   var h = RAT.h;
@@ -100,6 +103,17 @@
     return 'M' + points.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join('L');
   }
 
+  /** Marks and numbers at the angles in axis.ticks. `pt` takes the angle as the config writes it. */
+  function drawTicks(svg, axis, pt) {
+    axis.ticks.forEach(function (t) {
+      var p1 = pt(t, R - 6);
+      var p2 = pt(t, R);
+      var pn = pt(t, R - 17);
+      svg.appendChild(s('line', { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], class: 'dir-tick' }));
+      svg.appendChild(s('text', { x: pn[0], y: pn[1] + 3, class: 'dir-num' }, String(Math.round(t * 10) / 10)));
+    });
+  }
+
   function answerMarker(svg) {
     var line = s('line', { x1: 0, y1: 0, x2: 0, y2: 0, class: 'dir-answer-line', visibility: 'hidden' });
     var dot = s('circle', { cx: 0, cy: 0, r: 9, class: 'dir-answer', visibility: 'hidden' });
@@ -137,16 +151,7 @@
       svg.appendChild(s('path', { d: polyline(pts), class: 'dir-arc' }));
     }
 
-    // ticks every 30°, numbers in the configured convention
-    for (var t = 0; t < 360; t += 30) {
-      var azConv = normAz(fromCcw(t), axis);
-      if (!full && circDist(azConv, fromCcw(t)) > 1e-6) continue;
-      var p1 = pt(t, R - 6);
-      var p2 = pt(t, R);
-      var pn = pt(t, R - 17);
-      svg.appendChild(s('line', { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], class: 'dir-tick' }));
-      svg.appendChild(s('text', { x: pn[0], y: pn[1] + 3, class: 'dir-num' }, String(Math.round(azConv))));
-    }
+    drawTicks(svg, axis, function (az, r) { return pt(toCcw(az), r); });
 
     (axis.positions || []).forEach(function (p) {
       var q = pt(toCcw(p), R);
@@ -201,14 +206,7 @@
     svg.appendChild(s('path', { d: arc(axis.range[0], axis.range[1]), class: 'dir-arc' }));
     svg.appendChild(s('line', { x1: 0, y1: 0, x2: R, y2: 0, class: 'dir-horizon' }));
 
-    for (var t = -90; t <= 90; t += 30) {
-      if (t < axis.range[0] - 1e-9 || t > axis.range[1] + 1e-9) continue;
-      var p1 = pt(t, R - 6);
-      var p2 = pt(t, R);
-      var pn = pt(t, R - 17);
-      svg.appendChild(s('line', { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], class: 'dir-tick' }));
-      svg.appendChild(s('text', { x: pn[0], y: pn[1] + 3, class: 'dir-num' }, String(t)));
-    }
+    drawTicks(svg, axis, pt);
     (axis.positions || []).forEach(function (p) {
       var q = pt(p, R);
       svg.appendChild(s('circle', { cx: q[0], cy: q[1], r: 4, class: 'dir-pos' }));
@@ -256,11 +254,12 @@
     var el = null;
     var touchedAz = false;
     var touchedEl = false;
-    var readout = h('div', { class: 'dir-readout' });
+    var readout = scale.showValue ? h('div', { class: 'dir-readout' }) : null;
     var azView = null;
     var elView = null;
 
     function updateReadout() {
+      if (!readout) return;
       var parts = [];
       if (hasAzimuth) parts.push('Az ' + (touchedAz ? fmt(az) : '—'));
       if (hasElevation) parts.push('El ' + (touchedEl ? fmt(el) : '—'));

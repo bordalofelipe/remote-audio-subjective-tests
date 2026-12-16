@@ -110,8 +110,9 @@ Em testes de localização, ponha a posição no nome do arquivo (ex.: `az30_el0
 ```jsonc
 "scale": {
   "type": "direction",
-  "azimuth":   { "range": [-180, 180], "step": 5, "positions": null },
-  "elevation": { "range": [-30, 90],   "step": 5, "positions": [-30, 0, 30, 60, 90] },
+  "azimuth":   { "range": [-180, 180], "step": 5, "positions": null, "ticks": [-90, 0, 90, 180] },
+  "elevation": { "range": [-30, 90],   "step": 5, "positions": [-30, 0, 30, 60, 90], "ticks": null },
+  "showValue": false,
   "convention": "ccw",
   "showLoudspeakers": [{ "azimuth": 30, "elevation": 0 }, { "azimuth": -30, "elevation": 0 }],
   "pairs": null,
@@ -124,6 +125,8 @@ Em testes de localização, ponha a posição no nome do arquivo (ex.: `az30_el0
 - **`convention`.** Com `"ccw"` (padrão, SOFA/AES69), 0° é a frente, +90° a esquerda e 180° trás. Com `"cw"`, +90° é a direita.
 - **`range`.** Para só o semicírculo frontal, use `"range": [-90, 90]`.
 - **`step` e `positions`.** Com `positions: null` o ângulo é livre e arredondado ao `step`. Com uma lista, a resposta encaixa na posição mais próxima.
+- **`ticks` e `showValue`.** Como na escala `continuous`, nenhum número aparece se a config não pedir, para não influenciar a resposta. `ticks` é a lista de ângulos marcados e numerados na figura. `"showValue": true` mostra embaixo o ângulo escolhido (ex.: `Az 39°`).
+- **`labels`.** Textos em volta das figuras. Um texto vazio (`"front": ""`) some da tela.
 - **`pairs`.** Lista de `{azimuth, elevation}` permitidos. A resposta encaixa no par mais próximo; serve para grades que não combinam todos os azimutes com todas as elevações. Não pode ser usado com `"azimuth": false`; nesse caso, use `elevation.positions`.
 - **`showLoudspeakers`.** Desenha as caixas como referência visual. É opcional: omita se isso puder enviesar as respostas.
 

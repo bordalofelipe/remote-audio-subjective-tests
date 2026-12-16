@@ -85,17 +85,24 @@ def _normalize_axis(axis, default_range, where, full_circle_ok):
     step = _num(axis.get("step", 1), f"{where}.step")
     if step <= 0:
         raise ConfigError(f"{where}.step deve ser maior que zero")
-    positions = axis.get("positions")
-    if positions is not None:
-        if not isinstance(positions, list) or not positions:
-            raise ConfigError(f"{where}.positions: esperada uma lista de ângulos")
-        positions = [_num(p, f"{where}.positions") for p in positions]
-        for p in positions:
+
+    def angles(key):
+        values = axis.get(key)
+        if not isinstance(values, list):
+            raise ConfigError(f"{where}.{key}: esperada uma lista de ângulos")
+        values = [_num(v, f"{where}.{key}") for v in values]
+        for v in values:
             if full_circle_ok and hi - lo >= 360:
                 continue  # any angle is valid on a full circle
-            if not lo <= p <= hi:
-                raise ConfigError(f"{where}.positions: {p}° fora do intervalo {rng}")
-    return {"range": [lo, hi], "step": step, "positions": positions}
+            if not lo <= v <= hi:
+                raise ConfigError(f"{where}.{key}: {v:g}° fora do intervalo {rng}")
+        return values
+
+    positions = None if axis.get("positions") is None else angles("positions")
+    if positions == []:
+        raise ConfigError(f"{where}.positions: esperada uma lista de ângulos")
+    ticks = [] if axis.get("ticks") is None else angles("ticks")
+    return {"range": [lo, hi], "step": step, "positions": positions, "ticks": ticks}
 
 
 def _normalize_direction_scale(scale, where):
@@ -116,6 +123,9 @@ def _normalize_direction_scale(scale, where):
     if convention not in ("ccw", "cw"):
         raise ConfigError(f"{where}.convention: use \"ccw\" (positivo à esquerda) ou \"cw\" (positivo à direita)")
     out["convention"] = convention
+    out["showValue"] = scale.get("showValue", False)
+    if not isinstance(out["showValue"], bool):
+        raise ConfigError(f"{where}.showValue: use true ou false")
     speakers = []
     for i, spk in enumerate(_as_list(scale.get("showLoudspeakers"))):
         if not isinstance(spk, dict):
