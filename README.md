@@ -39,7 +39,7 @@ Os resultados ficam em `results/`, ao lado do `.exe`. Para encerrar, use Ctrl+C 
 RemoteAudioTest.exe --list-devices                 lista as saídas de áudio
 RemoteAudioTest.exe --config outra_pasta\teste.json
 RemoteAudioTest.exe --device "Focusrite"           escolhe a saída (índice ou parte do nome)
-RemoteAudioTest.exe --device 8 --host-api WASAPI   escolhe também a API de áudio
+RemoteAudioTest.exe --device "Focusrite" --host-api WASAPI   escolhe também a API de áudio
 RemoteAudioTest.exe --port 8080
 RemoteAudioTest.exe --results D:\resultados
 ```
@@ -79,7 +79,7 @@ Na escala `continuous`, só aparece na tela o que estiver em `labels`; os númer
   },
   "audio": {
     "device": "Focusrite",      // índice ou parte do nome; null = saída padrão
-    "hostApi": "WASAPI",        // MME, DirectSound, WASAPI, WDM-KS, ASIO
+    "hostApi": "WASAPI",        // MME, DirectSound, WASAPI, WDM-KS, ASIO; sem device, usa a saída padrão da API
     "channels": 2,              // canais de saída (2 = par de caixas)
     "channelMap": [1, 2],       // saídas físicas da interface (ex.: [3, 4])
     "exclusive": false,         // WASAPI exclusivo
@@ -221,6 +221,7 @@ Se o CSV estiver aberto no Excel durante o teste, o programa avisa no console e 
 - **Players.** Cada estímulo tem seu player (tocar/pausar, posição e tempo). Tocar um estímulo pausa o anterior, e cada um lembra onde parou.
 - **Canais.** Arquivos mono vão para todos os canais de saída. Arquivos com mais canais que a saída geram erro ao iniciar.
 - **Escolha da API.** O MME e o DirectSound (padrão do Windows) passam pelo mixer do Windows, que converte a taxa se preciso. O WASAPI compartilhado exige a mesma taxa do mixer. Para o áudio chegar intacto ao hardware, use WASAPI exclusivo (`"exclusive": true`) ou WDM-KS. Se a taxa de algum arquivo não for aceita, o programa avisa ao iniciar.
+- **ASIO.** Precisa do driver ASIO da placa. Para ver as saídas ASIO, use `--list-devices --host-api ASIO`: o ASIO só é carregado quando pedido, e com ele os números dos dispositivos mudam. Por isso, prefira indicar o `device` pelo nome.
 
 ---
 

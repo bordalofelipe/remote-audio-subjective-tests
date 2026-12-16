@@ -8,14 +8,30 @@ another stimulus, seek, resume after pause), where the cut would otherwise click
 plays and is only reopened when the sample rate changes.
 """
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
 
 
+ASIO_RETRY_SECONDS = 1.5
+PA_UNANTICIPATED_HOST_ERROR = -9999  # PortAudio: the error came from the driver
+
+
 class AudioError(Exception):
     pass
+
+
+def is_asio(host_api):
+    return "asio" in str(host_api or "").lower()
+
+
+def _init_com():
+    """ASIO and WASAPI are COM interfaces: the thread that opens the stream has to initialize COM."""
+    import ctypes
+    ctypes.windll.ole32.CoInitialize(None)
 
 
 def list_devices():
@@ -31,24 +47,37 @@ def list_devices():
 
 
 def resolve_device(spec, host_api=None):
-    """Turn a device index or (partial) name, optionally with a host API name, into an index."""
+    """Turn a device index or (partial) name and/or a host API name into a device index.
+
+    With only the host API, it is that API's default output; with neither, None (the system default).
+    """
+    hostapis = sd.query_hostapis()
+    devices = sd.query_devices()
+    apis = [i for i, a in enumerate(hostapis) if not host_api or str(host_api).lower() in a["name"].lower()]
+    if not apis:
+        raise AudioError(f"A API de áudio \"{host_api}\" não existe neste computador. "
+                         f"Disponíveis: {', '.join(a['name'] for a in hostapis)}.")
     if spec is None or spec == "":
-        return None
+        if not host_api:
+            return None
+        for i in apis:
+            if hostapis[i]["default_output_device"] >= 0:
+                return hostapis[i]["default_output_device"]
+        raise AudioError(f"A API de áudio \"{host_api}\" não tem nenhuma saída neste computador."
+                         + (" O driver ASIO da placa está instalado?" if is_asio(host_api) else ""))
     if isinstance(spec, int) or (isinstance(spec, str) and spec.strip().isdigit()):
         idx = int(spec)
-        dev = sd.query_devices(idx)
+        if not 0 <= idx < len(devices):
+            raise AudioError(f"O dispositivo {idx} não existe")
+        dev = devices[idx]
         if dev["max_output_channels"] < 1:
             raise AudioError(f"O dispositivo {idx} ({dev['name']}) não tem saídas")
+        if dev["hostapi"] not in apis:
+            raise AudioError(f"O dispositivo {idx} ({dev['name']}) é da API {hostapis[dev['hostapi']]['name']}, "
+                             f"e não \"{host_api}\"")
         return idx
-    hostapis = sd.query_hostapis()
-    matches = []
-    for i, dev in enumerate(sd.query_devices()):
-        if dev["max_output_channels"] < 1 or spec.lower() not in dev["name"].lower():
-            continue
-        api = hostapis[dev["hostapi"]]["name"]
-        if host_api and host_api.lower() not in api.lower():
-            continue
-        matches.append(i)
+    matches = [i for i, dev in enumerate(devices)
+               if dev["max_output_channels"] > 0 and dev["hostapi"] in apis and spec.lower() in dev["name"].lower()]
     if not matches:
         raise AudioError(f"Nenhum dispositivo de saída contém \"{spec}\""
                          + (f" na API \"{host_api}\"" if host_api else "")
@@ -79,6 +108,10 @@ class AudioEngine:
         self._cache = {}
         self._stream = None
         self._stream_sr = None
+        # ASIO and WASAPI fail on threads without COM, and each HTTP request runs on its own:
+        # one thread, alive until close(), opens and closes the stream for all of them.
+        needs_com = is_asio(self.device_hostapi) or "WASAPI" in self.device_hostapi
+        self._com_thread = ThreadPoolExecutor(1, "audio", _init_com) if needs_com else None
 
         self._buf = None          # (frames, n_logical) float32
         self._sr = None
@@ -115,6 +148,9 @@ class AudioEngine:
 
     def check_samplerates(self, samplerates):
         """Return a list of sample rates the device refuses (with the reason)."""
+        return self._on_stream_thread(self._check_samplerates, samplerates)
+
+    def _check_samplerates(self, samplerates):
         problems = []
         for sr in sorted(set(samplerates)):
             try:
@@ -126,21 +162,47 @@ class AudioEngine:
 
     # ----------------------------------------------------------------- stream
 
+    def _on_stream_thread(self, fn, *args):
+        return self._com_thread.submit(fn, *args).result() if self._com_thread else fn(*args)
+
     def _extra_settings(self):
         if "WASAPI" in self.device_hostapi:
             return sd.WasapiSettings(exclusive=bool(self.exclusive))
         return None
 
+    def _open_stream(self, sr):
+        stream = sd.OutputStream(
+            samplerate=sr, channels=self.n_stream, dtype="float32", device=self.device,
+            blocksize=self.blocksize, callback=self._callback,
+            extra_settings=self._extra_settings())
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        return stream
+
+    def _open_asio_stream(self, sr):
+        """Some ASIO drivers refuse to open for a moment after being closed: insist a little."""
+        deadline = time.monotonic() + ASIO_RETRY_SECONDS
+        while True:
+            try:
+                return self._open_stream(sr)
+            except sd.PortAudioError as exc:
+                driver_error = len(exc.args) > 1 and exc.args[1] == PA_UNANTICIPATED_HOST_ERROR
+                if not driver_error or time.monotonic() > deadline:
+                    raise
+            time.sleep(0.1)
+
     def _ensure_stream(self, sr):
+        self._on_stream_thread(self._ensure_stream_here, sr)
+
+    def _ensure_stream_here(self, sr):
         if self._stream is not None and self._stream_sr == sr:
             return
         self._close_stream()
         try:
-            stream = sd.OutputStream(
-                samplerate=sr, channels=self.n_stream, dtype="float32", device=self.device,
-                blocksize=self.blocksize, callback=self._callback,
-                extra_settings=self._extra_settings())
-            stream.start()
+            stream = self._open_asio_stream(sr) if is_asio(self.device_hostapi) else self._open_stream(sr)
         except Exception as exc:
             raise AudioError(f"Não foi possível abrir {self.device_name} ({self.device_hostapi}) "
                              f"a {sr} Hz: {exc}") from exc
@@ -156,7 +218,9 @@ class AudioEngine:
 
     def close(self):
         self._halt()
-        self._close_stream()
+        self._on_stream_thread(self._close_stream)
+        if self._com_thread:
+            self._com_thread.shutdown()
 
     def _callback(self, outdata, frames, time_info, status):
         outdata.fill(0)

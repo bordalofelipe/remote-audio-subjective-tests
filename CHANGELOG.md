@@ -4,6 +4,12 @@ O que muda em cada versão do programa. Cada mudança acrescenta sua linha em "N
 
 ## Não lançado
 
+### Corrigido
+- `hostApi` sem `device` era ignorado, e o som saía pela saída padrão do Windows. Agora usa a saída padrão da API pedida.
+- Uma API que não existe no computador, ou um `device` por número que é de outra API, agora gera um erro claro.
+- A saída por WASAPI, compartilhada ou exclusiva, dava erro ao tocar.
+- A saída por ASIO não funcionava. Testada com o driver "Realtek ASIO".
+
 ## v1.0.0 (2026-12-16)
 
 Primeira versão. O computador toca o áudio do teste e um tablet, celular ou outro navegador controla tudo pela rede local.

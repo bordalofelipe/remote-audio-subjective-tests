@@ -85,16 +85,20 @@ def find_config():
                       f"{', '.join(f.name for f in found)}.\n  Deixe só a do teste atual na pasta (ou use --config).")
 
 
+def enable_asio(host_api):
+    """Load the audio library with ASIO. Only on request, because it changes the device numbers.
+    Has no effect after app.audio_engine is imported."""
+    if "asio" in str(host_api or "").lower():
+        os.environ["SD_ENABLE_ASIO"] = "1"
+
+
 def run(argv):
     args = parse_args(argv)
     setup_console("Remote Audio Test")
 
-    # Imported here so --help works even when the audio libraries are broken.
-    from app.audio_engine import AudioEngine, AudioError, list_devices
-    from app.http_api import AppState, make_server
-    from app.trials import build_trials
-
     if args.list_devices:
+        enable_asio(args.host_api)
+        from app.audio_engine import list_devices
         print("Dispositivos de saída:")
         print(list_devices())
         return 0
@@ -111,11 +115,18 @@ def run(argv):
     host = args.host if args.host is not None else srv["host"]
     results = args.results or srv["results"]
     audio = cfg["audio"]
+    host_api = args.host_api if args.host_api is not None else audio["hostApi"]
+
+    # Imported here so --help works even when the audio libraries are broken.
+    enable_asio(host_api)
+    from app.audio_engine import AudioEngine, AudioError, list_devices
+    from app.http_api import AppState, make_server
+    from app.trials import build_trials
 
     try:
         engine = AudioEngine(
             device=args.device if args.device is not None else audio["device"],
-            host_api=args.host_api if args.host_api is not None else audio["hostApi"],
+            host_api=host_api,
             channels=audio["channels"], channel_map=audio["channelMap"],
             exclusive=audio["exclusive"], blocksize=audio["blocksize"], ramp_ms=audio["rampMs"])
     except (AudioError, ValueError) as exc:
