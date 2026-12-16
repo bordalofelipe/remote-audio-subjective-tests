@@ -271,11 +271,21 @@ As versões das dependências são fixas em `requirements.txt` e `requirements-b
 
 Para personalizar o visual sem recompilar, edite o `theme.css` ao lado do `.exe`. Ele usa as mesmas variáveis do projeto original.
 
+### Registrar mudanças
+
+Toda mudança no funcionamento do programa ganha uma linha na seção **Não lançado** do `CHANGELOG.md`, no mesmo commit. Refatorações e ajustes internos não entram.
+
 ### Publicar uma versão
 
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
+1. No `CHANGELOG.md`, renomeie **Não lançado** para a versão e a data, como `## v1.1.0 (2027-01-31)`, e abra uma seção **Não lançado** vazia acima dela. Faça o commit e o push.
+2. Crie a tag:
+   ```powershell
+   git tag v1.1.0
+   git push origin v1.1.0
+   ```
 
-O GitHub Actions (`.github/workflows/release.yml`) gera o pacote e o publica em Releases como `RemoteAudioTest-v1.0.0.zip`. Uma tag com hífen, como `v1.0.0-rc.1`, sai como pré-lançamento: serve para testar antes da versão final. Para só conferir se o pacote é gerado, rode o workflow **Build and release** manualmente na aba Actions: o zip fica anexado à execução, sem publicar nada.
+O GitHub Actions (`.github/workflows/release.yml`) gera o pacote e o publica em Releases como `RemoteAudioTest-v1.1.0.zip`, com o texto dessa seção. Se a seção não existir ou estiver vazia, ele para com erro e nada é publicado.
+
+Uma tag com hífen, como `v1.1.0-rc.1`, sai como pré-lançamento: serve para testar antes da versão final. Nesse caso, pule o passo 1: o texto publicado é o que estiver em **Não lançado**.
+
+Para só conferir se o pacote é gerado, rode o workflow **Build and release** manualmente na aba Actions: o zip fica anexado à execução, sem publicar nada.

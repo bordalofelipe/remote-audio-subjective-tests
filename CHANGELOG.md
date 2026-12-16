@@ -1,0 +1,27 @@
+# Changelog
+
+O que muda em cada versão do programa. Cada mudança acrescenta sua linha em "Não lançado"; ao publicar, essa seção recebe o número da versão (ver "Publicar uma versão" no README).
+
+## Não lançado
+
+## v1.0.0 (2026-12-16)
+
+Primeira versão. O computador toca o áudio do teste e um tablet, celular ou outro navegador controla tudo pela rede local.
+
+### Como usar
+- Baixe o `.zip` abaixo, descompacte e dê dois cliques em `RemoteAudioTest.exe`. Não é preciso instalar o Python.
+- As instruções completas estão no `README.md`, dentro do pacote.
+
+### O que o programa faz
+- **Configs do [web-audio-subjective-tests](https://github.com/pedrohlopes/web-audio-subjective-tests):** lê o mesmo `subjective_test_config.json`, com as escalas `discrete`, `dropdown` e `continuous`.
+- **Testes de localização:** a escala `direction` registra azimute e elevação, ou só um dos dois.
+- **Reprodução:** o programa não reamostra o arquivo nem aplica rampas no início e no fim. A saída, os canais e a API de áudio são escolhidos na config.
+- **Desenho do teste:** ordem aleatória, repetições, uma página por sinal, limite de reproduções e obrigação de ouvir antes de responder.
+- **Retomada:** um teste interrompido continua de onde parou, mesmo em outro dispositivo ou depois de reiniciar o programa.
+- **Resultados:** cada sessão gera um CSV pronto para análise e um JSON com o registro completo. O formato é diferente do CSV do projeto original.
+- **Tablets antigos:** testado em um Nexus 7 com Android 7.1 (Chrome 88).
+
+### Limitações conhecidas
+- Um teste por vez: dois tablets usando o programa ao mesmo tempo interrompem o som um do outro.
+- AAC, M4A, WMA e Opus não são aceitos. Converta para WAV ou FLAC.
+- A saída por ASIO ainda não foi testada.
