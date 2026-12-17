@@ -128,7 +128,7 @@ Em testes de localização, ponha a posição no nome do arquivo (ex.: `az30_el0
 - **`step` e `positions`.** Com `positions: null` o ângulo é livre e arredondado ao `step`. Com uma lista, a resposta encaixa na posição mais próxima.
 - **`ticks` e `showValue`.** Como na escala `continuous`, nenhum número aparece se a config não pedir, para não influenciar a resposta. `ticks` é a lista de ângulos marcados e numerados na figura. `"showValue": true` mostra embaixo o ângulo escolhido (ex.: `Az 39°`).
 - **`labels`.** Textos em volta das figuras. Um texto vazio (`"front": ""`) some da tela.
-- **`pairs`.** Lista de `{azimuth, elevation}` permitidos. A resposta encaixa no par mais próximo; serve para grades que não combinam todos os azimutes com todas as elevações. Não pode ser usado com `"azimuth": false`; nesse caso, use `elevation.positions`.
+- **`pairs`.** Lista de `{azimuth, elevation}` permitidos. A resposta encaixa no par mais próximo do que foi tocado, então o ponto de uma figura pode se mover quando a outra é tocada; serve para grades que não combinam todos os azimutes com todas as elevações. Não pode ser usado com `"azimuth": false`; nesse caso, use `elevation.positions`.
 - **`showLoudspeakers`.** Desenha as caixas como referência visual. É opcional: omita se isso puder enviesar as respostas.
 
 `examples/spatial_test_config.json` é um teste completo de exemplo. Para rodá-lo: `RemoteAudioTest.exe --config examples\spatial_test_config.json` (os caminhos dos áudios são relativos à pasta da config, por isso ela fica em `examples/`). Os sinais dele são **apenas ruído com pan estéreo** (não são auralizações) e podem ser gerados de novo com `python examples/make_example_signals.py`.

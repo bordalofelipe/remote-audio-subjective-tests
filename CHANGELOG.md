@@ -4,6 +4,12 @@ O que muda em cada versão do programa. Cada mudança acrescenta sua linha em "N
 
 ## Não lançado
 
+## v1.0.2 (2026-12-17)
+
+### Corrigido
+- Na escala `direction` com `pairs`, arrastar a elevação podia mudar o azimute já marcado: passar pelo topo (90°) trocava trás por frente. Agora a interface lembra onde o participante tocou.
+- Com `pairs`, tocar numa das figuras não mostra mais um ponto na outra antes de ela ser tocada.
+
 ## v1.0.1 (2026-12-17)
 
 ### Corrigido

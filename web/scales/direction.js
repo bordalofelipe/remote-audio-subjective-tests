@@ -67,6 +67,22 @@
     return Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
   }
 
+  /** Allowed pair nearest to the touched direction; an angle not touched yet (null) does not count. */
+  function nearestPair(pairs, az, el) {
+    var best = null;
+    var bestDist = Infinity;
+    pairs.forEach(function (p) {
+      var d = az === null ? Math.abs(p.elevation - el)
+        : el === null ? circDist(p.azimuth, az)
+        : greatCircle(p.azimuth, p.elevation, az, el);
+      if (d < bestDist) {
+        best = p;
+        bestDist = d;
+      }
+    });
+    return best;
+  }
+
   function fmt(x) {
     return (Math.round(x * 10) / 10) + '°';
   }
@@ -250,10 +266,12 @@
     var hasAzimuth = !!scale.azimuth;
     var hasElevation = !!scale.elevation;
     var enabled = true;
-    var az = null;
+    // What the participant touched. With pairs the answer can differ from it: the touch is kept so
+    // that passing over a pair (e.g. the top, whose azimuth is 0) does not change the other angle.
+    var touchedAz = null;
+    var touchedEl = null;
+    var az = null; // answer
     var el = null;
-    var touchedAz = false;
-    var touchedEl = false;
     var readout = scale.showValue ? h('div', { class: 'dir-readout' }) : null;
     var azView = null;
     var elView = null;
@@ -261,25 +279,21 @@
     function updateReadout() {
       if (!readout) return;
       var parts = [];
-      if (hasAzimuth) parts.push('Az ' + (touchedAz ? fmt(az) : '—'));
-      if (hasElevation) parts.push('El ' + (touchedEl ? fmt(el) : '—'));
+      if (hasAzimuth) parts.push('Az ' + (az !== null ? fmt(az) : '—'));
+      if (hasElevation) parts.push('El ' + (el !== null ? fmt(el) : '—'));
       readout.textContent = parts.join(' · ');
     }
 
     function apply() {
+      az = touchedAz;
+      el = touchedEl;
       if (scale.pairs) {
-        // snap to the nearest allowed (azimuth, elevation) pair
-        var qAz = az === null ? 0 : az;
-        var qEl = el === null ? 0 : el;
-        var best = scale.pairs.reduce(function (b, p) {
-          return greatCircle(p.azimuth, p.elevation, qAz, qEl) < greatCircle(b.azimuth, b.elevation, qAz, qEl) ? p : b;
-        });
-        az = best.azimuth;
-        el = hasElevation ? best.elevation : null;
+        var pair = nearestPair(scale.pairs, touchedAz, touchedEl);
+        if (touchedAz !== null) az = pair.azimuth;
+        if (touchedEl !== null) el = pair.elevation;
       }
-      var anyTouched = touchedAz || touchedEl;
-      if (azView) azView.show(touchedAz || (scale.pairs && anyTouched) ? az : null);
-      if (elView) elView.show(touchedEl || (scale.pairs && anyTouched) ? el : null);
+      if (azView) azView.show(az);
+      if (elView) elView.show(el);
       updateReadout();
       opts.onChange();
     }
@@ -288,16 +302,14 @@
 
     if (hasAzimuth) {
       azView = azimuthView(scale, function (a) {
-        az = snapAz(a, scale.azimuth);
-        touchedAz = true;
+        touchedAz = snapAz(a, scale.azimuth);
         apply();
       }, isEnabled);
     }
 
     if (hasElevation) {
       elView = elevationView(scale, function (e) {
-        el = snapEl(e, scale.elevation);
-        touchedEl = true;
+        touchedEl = snapEl(e, scale.elevation);
         apply();
       }, isEnabled);
     }
@@ -312,8 +324,8 @@
     return {
       el: root,
       value: function () {
-        if ((hasAzimuth && !touchedAz) || (hasElevation && !touchedEl)) return null;
-        return { azimuth: hasAzimuth ? az : null, elevation: hasElevation ? el : null };
+        if ((hasAzimuth && az === null) || (hasElevation && el === null)) return null;
+        return { azimuth: az, elevation: el };
       },
       setEnabled: function (on) {
         enabled = on;
