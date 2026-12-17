@@ -4,11 +4,15 @@ O que muda em cada versão do programa. Cada mudança acrescenta sua linha em "N
 
 ## Não lançado
 
+## v1.0.1 (2026-12-17)
+
 ### Corrigido
 - `hostApi` sem `device` era ignorado, e o som saía pela saída padrão do Windows. Agora usa a saída padrão da API pedida.
 - Uma API que não existe no computador, ou um `device` por número que é de outra API, agora gera um erro claro.
 - A saída por WASAPI, compartilhada ou exclusiva, dava erro ao tocar.
-- A saída por ASIO não funcionava. Testada com o driver "Realtek ASIO".
+- A saída por ASIO não funcionava.
+
+O WASAPI exclusivo e o ASIO foram testados com uma Alesis MultiMix 8 USB 2.0 (driver 2.9.64) e com uma placa Realtek.
 
 ## v1.0.0 (2026-12-16)
 
@@ -30,4 +34,4 @@ Primeira versão. O computador toca o áudio do teste e um tablet, celular ou ou
 ### Limitações conhecidas
 - Um teste por vez: dois tablets usando o programa ao mesmo tempo interrompem o som um do outro.
 - AAC, M4A, WMA e Opus não são aceitos. Converta para WAV ou FLAC.
-- A saída por ASIO ainda não foi testada.
+- As saídas por WASAPI e por ASIO não funcionam nesta versão, e `hostApi` sem `device` é ignorado. Corrigido na v1.0.1.
