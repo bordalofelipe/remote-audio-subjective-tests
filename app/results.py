@@ -34,6 +34,11 @@ def _fmt(v):
     return str(v)
 
 
+def _one_line(label):
+    """A label's \\n only places the line break on screen: results get a space instead."""
+    return re.sub(r"\s*\n\s*", " ", label).strip() if isinstance(label, str) else label
+
+
 def _now():
     return datetime.now().isoformat(timespec="seconds")
 
@@ -224,7 +229,7 @@ class Session:
                 raise ResultsError(f"Resposta para estímulo desconhecido: {name}")
             if key in answers:
                 raise ResultsError("Resposta duplicada para o mesmo estímulo")
-            fields = {"score": r.get("value"), "label": r.get("label") or None,
+            fields = {"score": r.get("value"), "label": _one_line(r.get("label")) or None,
                       "azimuth": r.get("azimuth"), "elevation": r.get("elevation")}
             scale = q["scale"]
             if scale["type"] == "direction":

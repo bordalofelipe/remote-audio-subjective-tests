@@ -198,6 +198,16 @@ input[type=range]:disabled::-webkit-slider-thumb { background: #9e9e9e; }
   -webkit-user-select: none;
   user-select: none;
 }
+.scale-discrete.multiline .option { vertical-align: top; }
+.scale-discrete.multiline .option span {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  white-space: pre-line;
+}
 .scale-discrete .option input:checked + span {
   border-color: var(--color-accent);
   background: var(--color-accent);
@@ -216,7 +226,22 @@ input[type=range]:disabled::-webkit-slider-thumb { background: #9e9e9e; }
 }
 
 .slider-row { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
-.border-label { -webkit-flex: none; flex: none; padding-top: 0.6rem; font-size: var(--font-size-label); color: var(--color-label); }
+.slider-row.no-marks { -webkit-align-items: center; align-items: center; }
+/* centred on the track, which is in the middle of the 40px tall input */
+.border-label {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex: none;
+  flex: none;
+  -webkit-align-items: center;
+  align-items: center;
+  min-height: 40px;
+  font-size: var(--font-size-label);
+  line-height: 1.2;
+  text-align: center;
+  color: var(--color-label);
+  white-space: pre; /* breaks only at the \n written in the config */
+}
 .border-label:first-child { margin-right: 0.75rem; }
 .border-label:last-child { margin-left: 0.75rem; }
 .slider-wrap { -webkit-flex: 1; flex: 1; position: relative; }
@@ -229,8 +254,10 @@ input[type=range]:disabled::-webkit-slider-thumb { background: #9e9e9e; }
   -webkit-transform: translateX(-50%);
   transform: translateX(-50%);
   font-size: var(--font-size-label);
+  line-height: 1.2;
+  text-align: center;
   color: var(--color-label);
-  white-space: nowrap;
+  white-space: pre; /* breaks only at the \n written in the config */
 }
 
 /* ---------------------------------------------------------------- direction */

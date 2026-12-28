@@ -44,11 +44,18 @@
         return h('span', { class: 'mark-label', style: at(v) }, label);
       }));
 
+    // Labels break only where the config has \n; the extra lines need room below the track.
+    var extraLines = Math.max.apply(null, [1].concat(labels.map(function (label) {
+      return String(label).split('\n').length;
+    }))) - 1;
+    var room = marks && extraLines
+      ? 'padding-bottom:calc(2rem + ' + extraLines * 1.2 + ' * var(--font-size-label))' : null;
+
     var border = scale.borderLabels || [];
     var el = h('div', { class: 'scale scale-continuous' },
-      h('div', { class: 'slider-row' },
+      h('div', { class: marks ? 'slider-row' : 'slider-row no-marks' },
         border[0] ? h('span', { class: 'border-label' }, border[0]) : null,
-        h('div', { class: marks ? 'slider-wrap has-marks' : 'slider-wrap' }, input, marks),
+        h('div', { class: marks ? 'slider-wrap has-marks' : 'slider-wrap', style: room }, input, marks),
         border[1] ? h('span', { class: 'border-label' }, border[1]) : null));
 
     return {

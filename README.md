@@ -69,6 +69,10 @@ Os caminhos dos áudios são relativos à pasta do arquivo de config. Formatos a
 
 Na escala `continuous`, só aparece na tela o que estiver em `labels`; os números de `values` não são mostrados. Com um rótulo por valor, cada rótulo fica sobre o seu valor. Com menos rótulos que valores, os valores são os limites das faixas, e cada rótulo fica no centro da sua: 5 rótulos com `"values": [0, 20, 40, 60, 80, 100]` ficam em 10, 30, 50, 70 e 90.
 
+Os rótulos da `continuous` (`labels` e `borderLabels`) não quebram de linha sozinhos: use `\n` para escolher onde quebrar (ex.: `"Maior\ninteligibilidade"`). Em `labels`, o texto continua centralizado no seu valor, então um rótulo longo na ponta da escala pode ser cortado em telas estreitas. Em `borderLabels`, os textos ficam nas pontas e encurtam a linha: quanto mais largos, menor ela fica. Confira no tablet antes do teste.
+
+Na escala `discrete`, o `\n` também quebra a linha, e todos os botões ficam com a mesma altura. Nos resultados, a coluna `label` recebe um espaço no lugar do `\n`.
+
 ### Campos novos (todos opcionais)
 
 ```jsonc

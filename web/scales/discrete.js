@@ -8,15 +8,21 @@
   RAT.scales.discrete = function (scale, opts) {
     var name = 'discrete-' + (++groupCounter);
     var selected = null;
+    // \n in a label breaks the line; every button then gets the height of the tallest one.
+    var lines = Math.max.apply(null, scale.labels.map(function (label) {
+      return String(label).split('\n').length;
+    }));
+    var height = lines > 1
+      ? 'min-height:calc(1.6rem + 2px + ' + lines * 1.2 + ' * var(--font-size-label))' : null;
     var options = scale.labels.map(function (label, i) {
       var input = h('input', { type: 'radio', name: name, value: String(i) });
       input.addEventListener('change', function () {
         selected = i;
         opts.onChange();
       });
-      return h('label', { class: 'option' }, input, h('span', null, label));
+      return h('label', { class: 'option' }, input, h('span', { style: height }, label));
     });
-    var el = h('div', { class: 'scale scale-discrete', role: 'radiogroup' }, options);
+    var el = h('div', { class: 'scale scale-discrete' + (lines > 1 ? ' multiline' : ''), role: 'radiogroup' }, options);
 
     return {
       el: el,

@@ -4,6 +4,13 @@ O que muda em cada versão do programa. Cada mudança acrescenta sua linha em "N
 
 ## Não lançado
 
+## v1.0.3 (2026-12-28)
+
+### Corrigido
+- Na escala `continuous`, o `\n` nos rótulos (`labels` e `borderLabels`) agora quebra a linha. Antes era ignorado, e um rótulo longo na ponta da escala podia ser cortado em telas estreitas.
+- Na escala `discrete`, o `\n` nos rótulos também quebra a linha, e os botões ficam todos com a mesma altura.
+- Um `\n` no rótulo escolhido é gravado como espaço no CSV e no JSON. Antes ia para dentro da célula do CSV.
+
 ## v1.0.2 (2026-12-17)
 
 ### Corrigido
